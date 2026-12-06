@@ -17,6 +17,7 @@ import com.metrowin.keyboard.engine.SwipePoint
 import com.metrowin.keyboard.layout.Key
 import com.metrowin.keyboard.layout.KeyType
 import com.metrowin.keyboard.layout.KeyboardPage
+import com.metrowin.keyboard.layout.SPACE_RIGHT_HALF
 import com.metrowin.keyboard.theme.ColorMath
 import com.metrowin.keyboard.theme.KeyboardColors
 import com.metrowin.keyboard.theme.ThemeStyle
@@ -76,6 +77,8 @@ class KeyboardView(context: Context) : View(context) {
     private var gapDp = 3f
     private var widthPct = 100
     private var align = "center"
+    private var splitOn = false
+    private var splitGapPct = 24
     private var bias: DoubleArray? = null
     private var holdSymbolsEmoji = true
     private var taskItems: List<TaskItem> = emptyList()
@@ -216,6 +219,13 @@ class KeyboardView(context: Context) : View(context) {
         }
         return out
     }
+    /** Draws the keys as two halves with [gapPct] percent of the width between them (for tablets and foldables). */
+    fun setSplit(on: Boolean, gapPct: Int) {
+        if (splitOn == on && splitGapPct == gapPct) return
+        splitOn = on; splitGapPct = gapPct.coerceIn(8, 50)
+        layoutKeys(); invalidate()
+    }
+
     fun setMetrics(heightPct: Int, gapDp: Int, widthPct: Int, align: String) {
         if (this.heightPct == heightPct && this.gapDp == gapDp.toFloat() && this.widthPct == widthPct && this.align == align) return
         this.heightPct = heightPct; this.gapDp = gapDp.toFloat(); this.widthPct = widthPct; this.align = align
@@ -255,6 +265,7 @@ class KeyboardView(context: Context) : View(context) {
         val contentW = w * widthPct / 100f
         val offset = when (align) { "left" -> 0f; "right" -> w - contentW; else -> (w - contentW) / 2f }
         val rowH = (h - gap * (p.rows.size + 1) - dp(2f)) / p.rows.size
+        if (splitOn && p.splittable) { layoutSplit(p, offset, contentW, gap, rowH); return }
         p.rows.forEachIndexed { r, row ->
             val total = row.sumOf { it.weight.toDouble() }.toFloat()
             val unit = (contentW - gap * (row.size + 1)) / total
@@ -262,6 +273,48 @@ class KeyboardView(context: Context) : View(context) {
             val top = gap + r * (rowH + gap)
             for (k in row) {
                 k.left = x; k.right = x + unit * k.weight; k.top = top; k.bottom = top + rowH
+                x = k.right + gap
+            }
+        }
+    }
+
+    /**
+     * Two halves with a gap between them. A key belongs to the left half if its centre is in the left half of the row (so z x c v | b n m,
+     * and half a space bar on each side). Both halves of a row use the same key size, the one that makes the fuller half fit; what is left
+     * in the lighter half goes to the outer key if it is a function key (shift, backspace, enter), so those still reach the edge, and
+     * otherwise stays empty at the outer edge, like the stagger of the rows of a keyboard.
+     */
+    private fun layoutSplit(p: KeyboardPage, offset: Float, contentW: Float, gap: Float, rowH: Float) {
+        val mid = contentW * splitGapPct / 100f
+        val half = (contentW - mid) / 2f
+        p.rows.forEachIndexed { r, row ->
+            val top = gap + r * (rowH + gap)
+            val total = row.sumOf { it.weight.toDouble() }.toFloat()
+            val left = ArrayList<Key>(); val right = ArrayList<Key>()
+            var before = 0f
+            for (k in row) {
+                val centre = before + k.weight / 2f
+                before += k.weight
+                if (centre <= total / 2f + 0.001f) left += k else right += k
+            }
+            val wl = left.sumOf { it.weight.toDouble() }.toFloat(); val wr = right.sumOf { it.weight.toDouble() }.toFloat()
+            val fitLeft = if (wl > 0f) (half - gap * (left.size + 1)) / wl else Float.MAX_VALUE
+            val fitRight = if (wr > 0f) (half - gap * (right.size + 1)) / wr else Float.MAX_VALUE
+            val unit = maxOf(minOf(fitLeft, fitRight), 1f)
+            // The left half starts at the outer edge; its spare room goes to its first key if that is a function key.
+            var x = offset + gap
+            val spareLeft = maxOf(0f, half - gap * (left.size + 1) - unit * wl)
+            left.forEachIndexed { i, k ->
+                val extra = if (i == 0 && k.special) spareLeft else 0f
+                k.left = x; k.right = x + unit * k.weight + extra; k.top = top; k.bottom = top + rowH
+                x = k.right + gap
+            }
+            // The right half starts at the gap; its spare room goes to its last key if that is a function key.
+            x = offset + half + mid + gap
+            val spareRight = maxOf(0f, half - gap * (right.size + 1) - unit * wr)
+            right.forEachIndexed { i, k ->
+                val extra = if (i == right.lastIndex && k.special) spareRight else 0f
+                k.left = x; k.right = x + unit * k.weight + extra; k.top = top; k.bottom = top + rowH
                 x = k.right + gap
             }
         }
@@ -327,7 +380,7 @@ class KeyboardView(context: Context) : View(context) {
             KeyType.ENTER -> if (enterLabel != null) drawLabel(canvas, enterLabel!!, cx, cy, k.height * 0.30f, fg, true) else Icons.draw(canvas, enterIcon, cx, cy, iconSize, iconPaint)
             KeyType.EMOJI -> Icons.draw(canvas, Icon.EMOJI, cx, cy, iconSize, iconPaint)
             KeyType.LANGUAGE -> Icons.draw(canvas, Icon.GLOBE, cx, cy, iconSize, iconPaint)
-            KeyType.SPACE -> if (languageName.isNotEmpty()) drawLabel(canvas, languageName, cx, cy, k.height * 0.26f, ColorMath.withAlpha(c.text, 0x90), false)
+            KeyType.SPACE -> if (languageName.isNotEmpty() && k.label != SPACE_RIGHT_HALF) drawLabel(canvas, languageName, cx, cy, k.height * 0.26f, ColorMath.withAlpha(c.text, 0x90), false)
             KeyType.SYMBOLS, KeyType.SYMBOLS_PAGE -> drawLabel(canvas, k.label, cx, cy, k.height * 0.30f, fg, false)
             KeyType.CHAR -> {
                 val label = if (shift != 0) k.label.uppercase() else k.label

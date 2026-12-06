@@ -14,7 +14,7 @@ import java.util.zip.ZipOutputStream
 
 /**
  * A backup of everything the app keeps, in one zip file the user stores wherever they want: the settings, what the keyboard learned,
- * the imported dictionaries and layouts, the clipboard history, the picture behind the keys and the custom key sound. It is what makes
+ * the imported dictionaries and layouts, the clipboard history, the picture behind the keys and the custom key sounds. It is what makes
  * moving to another phone, or to an app signed with another key (which needs a reinstall), cost nothing.
  *
  * The file holds the user's own data and their service keys (GIF, translation): it is theirs to keep private. A file that is read back
@@ -26,7 +26,8 @@ object Backup {
     private const val JSON = "backup.json"
     private const val FILES = "files/"
     private const val MAX_TOTAL = 256L shl 20
-    private val roots = listOf("user", "dictionaries", "layouts", "clipboard", "background.jpg", "custom_sound")
+    // custom_sound is the one sound for every key; the others are the sounds chosen key by key (see feedback/SoundSlot.kt).
+    private val roots = listOf("user", "dictionaries", "layouts", "clipboard", "background.jpg", "custom_sound") + com.metrowin.keyboard.feedback.SoundSlot.entries.map { it.fileName }
 
     class Invalid(message: String) : IOException(message)
 

@@ -93,6 +93,9 @@
     <string name="pref_key_height_land_title">Key height (landscape, %)</string>
     <string name="pref_width_title">Keyboard width (%)</string>
     <string name="pref_width_summary">Narrower is easier with one hand</string>
+    <string name="pref_split_title">Split keyboard</string>
+    <string name="pref_split_summary">Two halves with a gap, for typing with both thumbs on a big screen. Automatic is for tablets and unfolded foldables.</string>
+    <string name="pref_split_gap_title">Gap between the halves (%)</string>
     <string name="pref_align_title">Position when narrower</string>
     <string name="pref_gap_title">Space between keys (dp)</string>
     <string name="pref_number_row_title">Number row</string>
@@ -112,6 +115,10 @@
     <string name="pref_space_cursor_title">Slide on the space bar to move the cursor</string>
     <string name="pref_suggestions_title">Suggestions</string>
     <string name="pref_suggestions_summary">Show words above the keys</string>
+    <string name="pref_suggest_always_title">Always show suggestions</string>
+    <string name="pref_suggest_always_summary">Also where an app asks for none. Never in password fields, and corrections stay off there.</string>
+    <string name="pref_suggest_fade_title">Fade suggestions in and out</string>
+    <string name="pref_suggest_fade_summary">The words on the bar appear and go with a short fade</string>
     <string name="pref_autocorrect_title">Automatic correction</string>
     <string name="pref_autocorrect_summary">Fixes typos when you end a word. Backspace brings back what you typed.</string>
     <string name="pref_smart_emoji_title">Smart emoji search</string>
@@ -139,8 +146,18 @@
     <string name="cleared">Done</string>
     <string name="export_done">Saved</string>
     <string name="pref_sound_title">Key sound</string>
-    <string name="pref_sound_pick_title">Choose your own sound…</string>
-    <string name="pref_sound_pick_summary">A short audio file for \"Your own sound\"</string>
+    <string name="pref_sound_pick_title">One sound for every key…</string>
+    <string name="pref_sound_pick_summary">A short audio file used by all keys. Replaces the sounds chosen below.</string>
+    <string name="cat_sound_per_key">Your own sounds, key by key</string>
+    <string name="pref_sound_slot_key">Letters and symbols</string>
+    <string name="pref_sound_slot_space">Space bar</string>
+    <string name="pref_sound_slot_delete">Backspace</string>
+    <string name="pref_sound_slot_enter">Enter</string>
+    <string name="pref_sound_slot_modifier">Shift, ?123, emoji and language</string>
+    <string name="sound_slot_default">Not chosen: uses the one-for-all sound or the built-in click</string>
+    <string name="sound_slot_set">Your file</string>
+    <string name="pref_sound_clear_title">Remove my sounds</string>
+    <string name="pref_sound_clear_summary">Deletes every file chosen above and goes back to the built-in click</string>
     <string name="pref_sound_volume_title">Sound volume</string>
     <string name="pref_vibration_title">Vibration</string>
     <string name="pref_vibration_summary">A tick when you press a key</string>
@@ -229,6 +246,16 @@
         <item>system</item>
         <item>dark</item>
         <item>light</item>
+    </string-array>
+    <string-array name="split_names">
+        <item>Off</item>
+        <item>Automatic (tablets and foldables)</item>
+        <item>Always</item>
+    </string-array>
+    <string-array name="split_values">
+        <item>off</item>
+        <item>auto</item>
+        <item>on</item>
     </string-array>
     <string-array name="align_names">
         <item>Left</item>

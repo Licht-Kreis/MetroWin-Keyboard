@@ -93,6 +93,9 @@
     <string name="pref_key_height_land_title">Altezza dei tasti (orizzontale, %)</string>
     <string name="pref_width_title">Larghezza della tastiera (%)</string>
     <string name="pref_width_summary">Più stretta è più comoda con una mano</string>
+    <string name="pref_split_title">Tastiera divisa</string>
+    <string name="pref_split_summary">Due metà con uno spazio in mezzo, per scrivere con tutti e due i pollici su uno schermo grande. Automatica vale per tablet e pieghevoli aperti.</string>
+    <string name="pref_split_gap_title">Spazio tra le due metà (%)</string>
     <string name="pref_align_title">Posizione quando è più stretta</string>
     <string name="pref_gap_title">Spazio tra i tasti (dp)</string>
     <string name="pref_number_row_title">Riga dei numeri</string>
@@ -112,6 +115,10 @@
     <string name="pref_space_cursor_title">Scorri sulla barra spaziatrice per muovere il cursore</string>
     <string name="pref_suggestions_title">Suggerimenti</string>
     <string name="pref_suggestions_summary">Mostra parole sopra i tasti</string>
+    <string name="pref_suggest_always_title">Mostra sempre i suggerimenti</string>
+    <string name="pref_suggest_always_summary">Anche dove un\'app non li vuole. Mai nei campi password; lì le correzioni restano spente.</string>
+    <string name="pref_suggest_fade_title">Dissolvenza dei suggerimenti</string>
+    <string name="pref_suggest_fade_summary">Le parole sulla barra compaiono e spariscono con una breve dissolvenza</string>
     <string name="pref_autocorrect_title">Correzione automatica</string>
     <string name="pref_autocorrect_summary">Corregge i refusi a fine parola. Backspace restituisce ciò che avevi scritto.</string>
     <string name="pref_smart_emoji_title">Ricerca emoji intelligente</string>
@@ -139,8 +146,18 @@
     <string name="cleared">Fatto</string>
     <string name="export_done">Salvato</string>
     <string name="pref_sound_title">Suono dei tasti</string>
-    <string name="pref_sound_pick_title">Scegli un tuo suono…</string>
-    <string name="pref_sound_pick_summary">Un breve file audio per \"Un tuo suono\"</string>
+    <string name="pref_sound_pick_title">Un solo suono per tutti i tasti…</string>
+    <string name="pref_sound_pick_summary">Un breve file audio usato da tutti i tasti. Sostituisce i suoni scelti qui sotto.</string>
+    <string name="cat_sound_per_key">I tuoi suoni, tasto per tasto</string>
+    <string name="pref_sound_slot_key">Lettere e simboli</string>
+    <string name="pref_sound_slot_space">Barra spaziatrice</string>
+    <string name="pref_sound_slot_delete">Cancella</string>
+    <string name="pref_sound_slot_enter">Invio</string>
+    <string name="pref_sound_slot_modifier">Maiusc, ?123, emoji e lingua</string>
+    <string name="sound_slot_default">Non scelto: usa il suono unico o il clic predefinito</string>
+    <string name="sound_slot_set">Il tuo file</string>
+    <string name="pref_sound_clear_title">Rimuovi i miei suoni</string>
+    <string name="pref_sound_clear_summary">Elimina tutti i file scelti sopra e torna al clic predefinito</string>
     <string name="pref_sound_volume_title">Volume del suono</string>
     <string name="pref_vibration_title">Vibrazione</string>
     <string name="pref_vibration_summary">Un impulso quando premi un tasto</string>
@@ -229,6 +246,16 @@
         <item>system</item>
         <item>dark</item>
         <item>light</item>
+    </string-array>
+    <string-array name="split_names">
+        <item>No</item>
+        <item>Automatica (tablet e pieghevoli)</item>
+        <item>Sempre</item>
+    </string-array>
+    <string-array name="split_values">
+        <item>off</item>
+        <item>auto</item>
+        <item>on</item>
     </string-array>
     <string-array name="align_names">
         <item>Sinistra</item>

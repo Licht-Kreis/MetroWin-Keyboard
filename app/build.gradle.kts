@@ -6,6 +6,7 @@ plugins {
 }
 
 android {
+    base.archivesName.set("MetroWin-Keyboard-LightCircle-26.12.05-lc.1")
     namespace = "com.metrowin.keyboard"
     compileSdk = 35
     buildToolsVersion = "35.0.0"
@@ -14,8 +15,8 @@ android {
         applicationId = "com.metrowin.keyboard"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "26.2S"
+        versionCode = 26120501
+        versionName = "26.12.05-lc.1"
     }
 
     // The key of the official release comes from keystore.properties in the root of the project (never committed): storeFile,

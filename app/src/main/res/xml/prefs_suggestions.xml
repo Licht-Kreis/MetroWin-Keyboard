@@ -2,6 +2,8 @@
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
     <SwitchPreferenceCompat android:key="suggestions" android:title="@string/pref_suggestions_title" android:summary="@string/pref_suggestions_summary" android:defaultValue="true" />
+    <SwitchPreferenceCompat android:key="suggest_ignore_flag" android:title="@string/pref_suggest_always_title" android:summary="@string/pref_suggest_always_summary" android:defaultValue="true" />
+    <SwitchPreferenceCompat android:key="suggest_fade" android:title="@string/pref_suggest_fade_title" android:summary="@string/pref_suggest_fade_summary" android:defaultValue="true" />
     <SwitchPreferenceCompat android:key="autocorrect" android:title="@string/pref_autocorrect_title" android:summary="@string/pref_autocorrect_summary" android:defaultValue="true" />
     <SwitchPreferenceCompat android:key="multi_language" android:title="@string/pref_multi_title" android:summary="@string/pref_multi_summary" android:defaultValue="true" />
     <SwitchPreferenceCompat android:key="smart_correction" android:title="@string/pref_smart_correct_title" android:summary="@string/pref_smart_correct_summary" android:defaultValue="true" />

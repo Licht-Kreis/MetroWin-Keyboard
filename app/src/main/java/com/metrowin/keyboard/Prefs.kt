@@ -28,6 +28,8 @@ object K {
     const val KEY_GAP = "key_gap"
     const val KEYBOARD_WIDTH = "keyboard_width"
     const val KEYBOARD_ALIGN = "keyboard_align"
+    const val SPLIT_MODE = "split_mode"        // off, auto (a screen of 600 dp or more on its smaller side: tablets and unfolded foldables), on
+    const val SPLIT_GAP = "split_gap"          // percent of the keyboard width left empty between the halves
     const val CALIB_ON = "calibration_on"
     const val CALIB_BIAS = "calibration_bias"           // learned touch correction, "" = none (see calibration/Calibrator.kt)
     const val CALIB_BIAS_LAND = "calibration_bias_land"
@@ -55,6 +57,8 @@ object K {
     const val VIBRATION_INTENSITY = "vibration_intensity"
 
     const val SUGGESTIONS = "suggestions"
+    const val SUGGEST_IGNORE_FLAG = "suggest_ignore_flag"
+    const val SUGGEST_FADE = "suggest_fade"
     const val AUTOCORRECT = "autocorrect"
     const val NEXT_WORD = "next_word"
     const val SMART_EMOJI = "smart_emoji_search"
@@ -134,6 +138,8 @@ class Prefs(context: Context) {
     val keyGap get() = i(K.KEY_GAP, 3)
     val keyboardWidth get() = i(K.KEYBOARD_WIDTH, 100)
     val keyboardAlign get() = s(K.KEYBOARD_ALIGN, "center")
+    val splitMode get() = s(K.SPLIT_MODE, "auto")
+    val splitGap get() = i(K.SPLIT_GAP, 24).coerceIn(10, 40)
     fun calibBias(land: Boolean) = if (b(K.CALIB_ON, true)) Bias.decode(s(if (land) K.CALIB_BIAS_LAND else K.CALIB_BIAS, "")) else null
     val calibSigma get() = i(K.CALIB_SIGMA, 40).coerceIn(15, 90) / 100f
     val smartCorrect get() = b(K.SMART_CORRECT, true)
@@ -180,6 +186,9 @@ class Prefs(context: Context) {
     val vibrationIntensity get() = i(K.VIBRATION_INTENSITY, 50)
 
     val suggestions get() = b(K.SUGGESTIONS, true)
+    /** Words on the bar even where an app asks for "no suggestions" (it is a request about corrections, which stay off there). */
+    val suggestFade get() = b(K.SUGGEST_FADE, true)
+    val suggestIgnoreFlag get() = b(K.SUGGEST_IGNORE_FLAG, true)
     val autocorrect get() = b(K.AUTOCORRECT, true)
     val nextWord get() = b(K.NEXT_WORD, true)
     val smartEmoji get() = b(K.SMART_EMOJI, true)

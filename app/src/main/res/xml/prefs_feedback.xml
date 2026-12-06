@@ -3,6 +3,14 @@
     xmlns:app="http://schemas.android.com/apk/res-auto">
     <ListPreference android:key="sound_mode" android:title="@string/pref_sound_title" android:entries="@array/sound_names" android:entryValues="@array/sound_values" android:defaultValue="metro" app:useSimpleSummaryProvider="true" />
     <Preference android:key="sound_pick" android:title="@string/pref_sound_pick_title" android:summary="@string/pref_sound_pick_summary" />
+    <PreferenceCategory android:title="@string/cat_sound_per_key">
+        <Preference android:key="sound_pick_key" android:title="@string/pref_sound_slot_key" />
+        <Preference android:key="sound_pick_space" android:title="@string/pref_sound_slot_space" />
+        <Preference android:key="sound_pick_delete" android:title="@string/pref_sound_slot_delete" />
+        <Preference android:key="sound_pick_enter" android:title="@string/pref_sound_slot_enter" />
+        <Preference android:key="sound_pick_modifier" android:title="@string/pref_sound_slot_modifier" />
+        <Preference android:key="sound_clear" android:title="@string/pref_sound_clear_title" android:summary="@string/pref_sound_clear_summary" />
+    </PreferenceCategory>
     <SeekBarPreference android:key="sound_volume" android:title="@string/pref_sound_volume_title" android:defaultValue="60" android:max="100" app:min="0" app:seekBarIncrement="5" app:showSeekBarValue="true" />
     <SwitchPreferenceCompat android:key="vibration" android:title="@string/pref_vibration_title" android:summary="@string/pref_vibration_summary" android:defaultValue="true" />
     <SeekBarPreference android:key="vibration_intensity" android:title="@string/pref_vibration_intensity_title" android:defaultValue="50" android:max="100" app:min="1" app:seekBarIncrement="1" app:showSeekBarValue="true" />

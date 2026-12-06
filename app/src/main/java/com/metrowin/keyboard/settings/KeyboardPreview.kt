@@ -56,7 +56,10 @@ class KeyboardPreview(context: Context, attrs: AttributeSet?) : Preference(conte
         kb.setColors(colors)
         kb.setMetrics(p.keyHeight, p.keyGap, p.keyboardWidth, p.keyboardAlign)
         kb.setBehavior(false, p.longPressMs, false, false, p.keyHints, false)
-        kb.setPage(KeyboardBuilder.letters(layout, p.numberRow, p.keyHints, p.languages.size > 1 && p.languageKey))
+        // The same decision as the keyboard's own: the preview shows the halves when they are what the keyboard will do.
+        val split = when (p.splitMode) { "on" -> true; "off" -> false; else -> context.resources.configuration.smallestScreenWidthDp >= 600 }
+        kb.setSplit(split, p.splitGap)
+        kb.setPage(KeyboardBuilder.letters(layout, p.numberRow, p.keyHints, p.languages.size > 1 && p.languageKey, split = split))
         kb.setLanguageName(layout.name)
         bar?.setColors(colors)
         bar?.setSlots(listOf(Slot("ciao"), Slot("MetroWin", best = true), Slot("tastiera")))

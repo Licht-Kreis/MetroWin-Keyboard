@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **A sound for each kind of key:** besides one sound for every key, letters, the space bar, backspace, enter, and shift / ?123 / emoji / language can each have a file of their own. A group without a file uses the one-for-all file, then the built-in click, so one key can be replaced and the rest left alone. Included in the backup. *Settings → Sound and vibration → Your own sounds, key by key*.
+- **Suggestions almost everywhere:** words now show in any field where words are typed, including those where an app asks for "no suggestions" (that request is about corrections, which stay off there; a switch brings the old behaviour back) and e-mail and web address fields (completion only: never corrected or learned). Never in password fields. A language that is still loading no longer holds up the words of the one being typed, and a failure in the engine no longer leaves the bar stale.
+- **Suggestions fade:** a word that appears, goes or is replaced fades in and out; a word that is only getting longer as you type changes at once. *Settings → Suggestions → Fade suggestions in and out*.
+- **Split keyboard:** two halves with a gap for typing with both thumbs. Automatic on tablets and unfolded foldables (a screen of 600 dp or more on its smaller side), or always, or never; the gap is adjustable. *Settings → Size and layout → Split keyboard*.
+
 ## 26.2S
 
 - **Two languages at once:** the keyboard corrects and predicts in every active language together (up to four), so Italian and English can be mixed without switching. It reads the words just written to know which language the text is in (the newest words count most, one foreign word changes little), keeps the word before and, when you type in the middle of a text, the word after; a word that any of the languages knows is never corrected; each word is learned by the language it belongs to. *Settings → Suggestions → All active languages together*.

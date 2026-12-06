@@ -119,7 +119,8 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     private var shift = 0
     private var lastShiftTap = 0L
     private var field = Field.NONE
-    private var predictionOn = false
+    private var predictionOn = false      // corrections and smart emoji: only where the app takes them (plain text, no "no suggestions" flag)
+    private var suggestOn = false         // the words on the bar: nearly everywhere (see classify)
     private var learningOn = false
     private var inLauncher = false
     private var gifSearching = false
@@ -316,6 +317,11 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         val noSuggestions = t and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0
         // In the launcher's search box a word is not a sentence: no completion, correction or learning there.
         predictionOn = prefs.suggestions && field == Field.TEXT && !noSuggestions && !inLauncher
+        // The bar offers words everywhere a word is typed except where the text is secret (passwords) or not words at all (numbers, phones,
+        // fields that take raw keys). An app asking for "no suggestions" is asking for no corrections: the words on the bar are not that,
+        // unless the user wants the app's request respected. E-mail and web address fields get words but are never corrected or learned.
+        suggestOn = prefs.suggestions && !inLauncher && (prefs.suggestIgnoreFlag || !noSuggestions) &&
+            (field == Field.TEXT || field == Field.EMAIL || field == Field.URI)
         val noLearning = (info?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
         learningOn = prefs.learn && field == Field.TEXT && !noLearning && !inLauncher
     }
@@ -380,7 +386,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         kb.setMetrics(if (land) prefs.keyHeightLand else prefs.keyHeight, prefs.keyGap, prefs.keyboardWidth, prefs.keyboardAlign)
         kb.setBias(prefs.calibBias(land)); kb.setTouchSigma(prefs.calibSigma); kb.setHoldSymbolsEmoji(prefs.symbolsHoldEmoji); kb.setSpaceTask(spaceTaskItems()); bar?.setMenuButton(!prefs.spaceTask)
         kb.setBehavior(prefs.longPressSymbols, prefs.longPressMs, prefs.swipe && field == Field.TEXT, prefs.spaceCursor, prefs.keyHints, prefs.keyPreview)
-        bar?.setQuickTool(Tool.from(prefs.quickTool)); bar?.setBadge(clipBadge && Tool.from(prefs.quickTool) == Tool.CLIPBOARD)
+        bar?.setFade(prefs.suggestFade); bar?.setQuickTool(Tool.from(prefs.quickTool)); bar?.setBadge(clipBadge && Tool.from(prefs.quickTool) == Tool.CLIPBOARD)
         clipboardPanel?.setImagesEnabled(prefs.clipboardImages)
         feedback.prepare()
         val layout = currentLayout()
@@ -390,6 +396,19 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         if (!prefs.suggestions) bar?.setSlots(listOf(null, null, null))
     }
 
+    /** Two halves with a gap: on a tablet or an unfolded foldable (a screen of 600 dp or more on its smaller side) unless switched off, or always when asked. */
+    private fun isSplit(): Boolean = when (prefs.splitMode) {
+        "on" -> true
+        "off" -> false
+        else -> resources.configuration.smallestScreenWidthDp >= 600
+    }
+
+    /** Folding or unfolding a phone, or turning a tablet, can change whether the keys are split: look again. */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (root != null) scheduleRefresh()
+    }
+
     private fun applyKeyboardPage() {
         val kb = keyboard ?: return
         val layout = currentLayout()
@@ -397,11 +416,13 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         // The globe can be hidden to give the space bar its room; then holding the space bar changes language.
         // shouldOfferSwitchingToNextInputMethod is from Android 9; on 8.x only our own languages can be switched.
         val multi = (several || (Build.VERSION.SDK_INT >= 28 && shouldOfferSwitchingToNextInputMethod())) && prefs.languageKey
+        val split = isSplit()
         val p = when (page) {
-            Page.LETTERS -> KeyboardBuilder.letters(layout, prefs.numberRow, prefs.keyHints, multi, prefs.emojiKey)
-            Page.SYMBOLS_1, Page.SYMBOLS_2, Page.SYMBOLS_3 -> KeyboardBuilder.symbols(page, prefs.numberRow, layout, prefs.emojiKey)
+            Page.LETTERS -> KeyboardBuilder.letters(layout, prefs.numberRow, prefs.keyHints, multi, prefs.emojiKey, split)
+            Page.SYMBOLS_1, Page.SYMBOLS_2, Page.SYMBOLS_3 -> KeyboardBuilder.symbols(page, prefs.numberRow, layout, prefs.emojiKey, split)
             Page.NUMBERS -> KeyboardBuilder.numbers(field == Field.PHONE)
         }
+        kb.setSplit(split, prefs.splitGap)
         kb.setPage(p)
         kb.setLanguageName(layout.name)
         kb.setSpaceLanguageSwitch(several && !prefs.languageKey)
@@ -518,7 +539,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         val ic = currentInputConnection ?: return
         lastCorrection = null
         val layout = currentLayout()
-        val isWord = predictionOn && page == Page.LETTERS &&
+        val isWord = suggestOn && page == Page.LETTERS &&
             (text.all { Text.isWordChar(it) } || (text.length == 1 && Text.isApostrophe(text[0]) && layout.joinApostrophe && composing.isNotEmpty()))
         if (isWord) {
             for ((i, ch) in text.withIndex()) tapped += Tapped(ch.lowercaseChar(), if (i == 0) pendingTouch else null)
@@ -669,8 +690,14 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
             val found = EmojiData.drawable(emojiIndex().search(wanted, 40))
             if (found.isNotEmpty()) { latest = null; b.setSlots(found.map { Slot(it, emoji = true) }); return }
         }
-        if (eng == null || !predictionOn) { b.setSlots(listOf(null, null, null)); return }
+        // Every way out below also retires the request still on its way: its words must not land on the bar afterwards (above all not
+        // in a password field that was entered while the last word was being worked out).
+        if (!suggestOn) { suggestSeq++; latest = null; b.setSlots(listOf(null, null, null)); return }
         val typed = composing.toString()
+        // Words are completed in e-mail and web address fields, but there is nothing to guess before the first letter.
+        if (typed.isEmpty() && field != Field.TEXT) { suggestSeq++; latest = null; b.setSlots(listOf(null, null, null)); return }
+        // The language is still loading: say at least what was typed, so the bar is never just empty while a word is being written.
+        if (eng == null) { suggestSeq++; latest = null; b.setSlots(if (typed.isEmpty()) listOf(null, null, null) else listOf(null, Slot(typed), null)); return }
         val seq = ++suggestSeq
         val opts = options()
         val p1 = prevWord; val p2 = prevWord2
@@ -678,18 +705,44 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         val ctx = ctxWords; val after = afterWord
         val home = currentLayout().id
         val ids = if (prefs.multiLanguage) (listOf(home) + activeLayouts().map { it.id }.filter { it != home }).take(4) else listOf(home)
+        // Only the languages that are already loaded are used now. One that is not is loaded on the side, and the words are asked again
+        // when it is ready: loading used to happen here, and a big dictionary held up the words of the language being typed for seconds.
+        val engines = ids.mapNotNull { id -> if (id == eng.layout.id) eng else app.cachedEngine(id) }.ifEmpty { listOf(eng) }
+        loadInBackground(ids.filter { id -> id != eng.layout.id && app.cachedEngine(id) == null })
         worker.execute {
             if (seq != suggestSeq) return@execute
-            // All the active languages together (loading one that is not loaded yet takes a moment, here, off the main thread).
-            val poly = Polyglot(ids.mapNotNull { id -> if (id == eng.layout.id) eng else runCatching { app.engine(id) }.getOrNull() }.ifEmpty { listOf(eng) })
-            if (typed.isNotEmpty()) {
-                val r = poly.forTyped(typed, p1, p2, after, opts, touch, ctx)
-                main.post { if (seq == suggestSeq) { latest = r; showWordSlots(r) } }
-            } else {
-                val next = poly.nextWords(p1, p2, 3, opts, ctx)
-                val phrase = poly.phrase(p1, opts, ctx)
-                main.post { if (seq == suggestSeq) { latest = null; showNextSlots(next, phrase) } }
+            try {
+                val poly = Polyglot(engines)
+                if (typed.isNotEmpty()) {
+                    val r = poly.forTyped(typed, p1, p2, after, opts, touch, ctx)
+                    main.post { if (seq == suggestSeq) { latest = r; showWordSlots(r) } }
+                } else {
+                    val next = poly.nextWords(p1, p2, 3, opts, ctx)
+                    val phrase = poly.phrase(p1, opts, ctx)
+                    main.post { if (seq == suggestSeq) { latest = null; showNextSlots(next, phrase) } }
+                }
+            } catch (e: Exception) {
+                // A failure here used to end the task without a word, leaving the bar as it was (stale or empty): show what was typed.
+                android.util.Log.w("MetroWin", "suggestions failed", e)
+                main.post { if (seq == suggestSeq) { latest = null; bar?.setSlots(if (typed.isEmpty()) listOf(null, null, null) else listOf(null, Slot(typed), null)) } }
             }
+        }
+    }
+
+    private val loadingEngines = java.util.Collections.synchronizedSet(HashSet<String>())
+    private val brokenEngines = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    /** Loads the engines of other active languages off the main thread and asks for the words again once they are there. */
+    private fun loadInBackground(ids: List<String>) {
+        val todo = ids.filter { it !in brokenEngines && loadingEngines.add(it) }
+        if (todo.isEmpty()) return
+        worker.execute {
+            var any = false
+            for (id in todo) {
+                if (runCatching { app.engine(id) }.isSuccess) any = true else brokenEngines += id
+                loadingEngines -= id
+            }
+            if (any) main.post { updateSuggestions() }
         }
     }
 

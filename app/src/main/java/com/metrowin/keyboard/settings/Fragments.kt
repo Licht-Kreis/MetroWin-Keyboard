@@ -33,6 +33,7 @@ import com.metrowin.keyboard.K
 import com.metrowin.keyboard.KeyboardApp
 import com.metrowin.keyboard.R
 import com.metrowin.keyboard.engine.LanguageEngine
+import com.metrowin.keyboard.feedback.SoundSlot
 import com.metrowin.keyboard.integration.LauncherLink
 import com.metrowin.keyboard.service.ScreenColorService
 import com.metrowin.keyboard.theme.Accents
@@ -312,21 +313,70 @@ class SuggestionsFragment : BaseFragment(R.xml.prefs_suggestions, R.string.scree
 }
 
 class FeedbackFragment : BaseFragment(R.xml.prefs_feedback, R.string.screen_feedback) {
+    /** Which key group the file being chosen is for: a slot's code, or [ALL] for one sound for every key. Survives the file picker's round trip. */
+    private var target = ALL
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        target = savedInstanceState?.getString(STATE_TARGET) ?: ALL
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_TARGET, target)
+    }
+
     private val pickSound = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@registerForActivityResult
         val ctx = requireContext().applicationContext
+        val slot = SoundSlot.from(target)
         background({
             runCatching {
                 val bytes = ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
                 require(bytes.size in 1..(1024 * 1024))
-                java.io.File(ctx.filesDir, "custom_sound").writeBytes(bytes)
+                if (slot == null) {
+                    // One sound for every key: the sounds chosen key by key would only hide it.
+                    java.io.File(ctx.filesDir, "custom_sound").writeBytes(bytes)
+                    SoundSlot.entries.forEach { java.io.File(ctx.filesDir, it.fileName).delete() }
+                } else {
+                    java.io.File(ctx.filesDir, slot.fileName).writeBytes(bytes)
+                }
             }.isSuccess
         }) { ok ->
-            if (ok) { app.prefs.putString(K.SOUND_MODE, "custom"); preferenceScreen.findPreference<androidx.preference.ListPreference>(K.SOUND_MODE)?.value = "custom"; toast(R.string.sound_saved) } else toast(R.string.import_failed)
+            if (ok) {
+                app.prefs.putString(K.SOUND_MODE, "custom")
+                preferenceScreen.findPreference<androidx.preference.ListPreference>(K.SOUND_MODE)?.value = "custom"
+                toast(R.string.sound_saved)
+                showChosen()
+            } else toast(R.string.import_failed)
         }
     }
 
-    override fun setup() { click("sound_pick") { pickSound.launch(arrayOf("audio/*")) } }
+    /** Each key group's row says whether a file of the user's is chosen for it. */
+    private fun showChosen() {
+        val ctx = requireContext()
+        for (slot in SoundSlot.entries) {
+            val chosen = java.io.File(ctx.filesDir, slot.fileName).exists()
+            findPreference<Preference>("sound_pick_${slot.code}")?.setSummary(if (chosen) R.string.sound_slot_set else R.string.sound_slot_default)
+        }
+    }
+
+    override fun setup() {
+        click("sound_pick") { target = ALL; pickSound.launch(arrayOf("audio/*")) }
+        for (slot in SoundSlot.entries) click("sound_pick_${slot.code}") { target = slot.code; pickSound.launch(arrayOf("audio/*")) }
+        click("sound_clear") {
+            val ctx = requireContext()
+            java.io.File(ctx.filesDir, "custom_sound").delete()
+            SoundSlot.entries.forEach { java.io.File(ctx.filesDir, it.fileName).delete() }
+            app.prefs.putString(K.SOUND_MODE, "metro")
+            preferenceScreen.findPreference<androidx.preference.ListPreference>(K.SOUND_MODE)?.value = "metro"
+            showChosen()
+            toast(R.string.cleared)
+        }
+        showChosen()
+    }
+
+    private companion object { const val ALL = "all"; const val STATE_TARGET = "sound_target" }
 }
 
 class ClipboardFragment : BaseFragment(R.xml.prefs_clipboard, R.string.screen_clipboard) {

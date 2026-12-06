@@ -1,5 +1,8 @@
 package com.metrowin.keyboard.ui
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
@@ -8,6 +11,7 @@ import android.text.TextPaint
 import android.text.TextUtils
 import android.view.MotionEvent
 import android.view.View
+import android.view.animation.DecelerateInterpolator
 import com.metrowin.keyboard.theme.ColorMath
 import com.metrowin.keyboard.theme.KeyboardColors
 
@@ -26,7 +30,8 @@ data class Slot(val text: String, val best: Boolean = false, val literal: Boolea
  * The strip above the keys, laid out like an app bar: the three dots on the left open the toolbox, the middle holds three
  * suggestions (or the tools, when the toolbox is open), and on the right a quick button goes straight to one tool (the clipboard
  * by default), with a dot when something new was copied. Also shows a short status text (a GIF search, "listening"). With more than
- * three slots (emoji found by ":dog") the middle is a row that slides sideways.
+ * three slots (emoji found by ":dog") the middle is a row that slides sideways. A word that replaces another one, appears or goes
+ * fades (a short cross-fade); a word that is only getting longer or shorter as it is typed changes at once.
  */
 class SuggestionBar(context: Context) : View(context) {
     interface Listener {
@@ -49,6 +54,14 @@ class SuggestionBar(context: Context) : View(context) {
     private var downX = 0f
     private var dragging = false
     private val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+    // The fade of the three cells. [slots] is always where the bar is going (what the tests and the touches see); these only say how
+    // it is drawn on the way: the word that was in a cell fades out ([ghost]) while the new one fades in, over one shared progress.
+    private var fadeOn = true
+    private var fade = 1f
+    private var fadeAnim: ValueAnimator? = null
+    private val ghost = arrayOfNulls<Slot>(3)
+    private val ghostStart = FloatArray(3)        // how visible the leaving word was when the change came
+    private val curStart = FloatArray(3) { 1f }   // how visible the arriving word was when the change came
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val icon = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -56,15 +69,82 @@ class SuggestionBar(context: Context) : View(context) {
     private val tools get() = Tool.entries.filter { it != quick }
 
     fun setColors(c: KeyboardColors) { colors = c; invalidate() }
-    fun setSlots(s: List<Slot?>) { if (s != slots) scroll = 0f; slots = s; if (!toolsOpen) invalidate() }
+    fun setSlots(s: List<Slot?>) {
+        val old = slots
+        if (s != old) { scroll = 0f; slots = s; beginFade(old, s) }
+        if (!toolsOpen) invalidate()
+    }
+
+    /** Whether the suggestions fade in and out (a setting). */
+    fun setFade(on: Boolean) { if (fadeOn != on) { fadeOn = on; if (!on) endFade() } }
+
+    private fun curAlpha(i: Int) = curStart[i] + (1f - curStart[i]) * fade
+    private fun ghostAlpha(i: Int) = ghostStart[i] * (1f - fade)
+
+    private fun endFade() {
+        val a = fadeAnim; fadeAnim = null; a?.cancel()
+        fade = 1f
+        for (i in 0 until 3) { ghost[i] = null; ghostStart[i] = 0f; curStart[i] = 1f }
+        invalidate()
+    }
+
+    /** Typing on in the same word: "hel" becoming "hell" is not a new suggestion, and fading it at every key would only blur the bar. */
+    private fun continues(o: Slot, n: Slot): Boolean {
+        if (o.emoji || n.emoji || o.phrase != n.phrase || o.text.isEmpty() || n.text.isEmpty()) return false
+        return o.text.startsWith(n.text, ignoreCase = true) || n.text.startsWith(o.text, ignoreCase = true)
+    }
+
+    private fun beginFade(old: List<Slot?>, new: List<Slot?>) {
+        // Nothing to see (not on screen, or another look of the bar), or the sliding row of emoji: no fade.
+        if (!fadeOn || !isAttachedToWindow || toolsOpen || status != null || old.size > 3 || new.size > 3) { if (fade < 1f) endFade(); return }
+        // How visible each cell is right now, before this change, so that a change in the middle of a fade carries on from there.
+        val cur = FloatArray(3) { curAlpha(it) }
+        val gone = FloatArray(3) { ghostAlpha(it) }
+        var moving = false
+        for (i in 0 until 3) {
+            val o = old.getOrNull(i); val n = new.getOrNull(i)
+            if (o == n || (o != null && n != null && continues(o, n))) {
+                // The same word, or the same word going on: no new fade, but one already running goes on from where it is.
+                curStart[i] = cur[i]; ghostStart[i] = gone[i]
+                if (cur[i] < 0.99f || (ghost[i] != null && gone[i] > 0.01f)) moving = true
+            } else {
+                ghost[i] = o; ghostStart[i] = if (o != null) cur[i] else 0f
+                curStart[i] = if (n != null) 0f else 1f
+                moving = true
+            }
+        }
+        val previous = fadeAnim; fadeAnim = null; previous?.cancel()
+        if (!moving) { fade = 1f; return }
+        fade = 0f
+        val anim = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = FADE_MS
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { fade = it.animatedValue as Float; invalidate() }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(a: Animator) {
+                    // A fade that was replaced by a newer one must not clear the newer one's state.
+                    if (fadeAnim !== a) return
+                    fadeAnim = null; fade = 1f
+                    for (i in 0 until 3) { ghost[i] = null; ghostStart[i] = 0f; curStart[i] = 1f }
+                    invalidate()
+                }
+            })
+        }
+        // Assigned before it starts: with the system's animations turned off it ends at once, and its end must find itself current.
+        fadeAnim = anim
+        anim.start()
+    }
+
+    override fun onDetachedFromWindow() { endFade(); super.onDetachedFromWindow() }
     internal fun slotsForTest() = slots
+    internal fun fadingForTest() = fadeAnim != null
     fun setStatus(text: String?) { status = text; invalidate() }
     fun setVoiceActive(on: Boolean) { voiceActive = on; invalidate() }
     fun setQuickTool(t: Tool) { if (quick != t) { quick = t; invalidate() } }
     fun setBadge(on: Boolean) { if (badge != on) { badge = on; invalidate() } }
     /** Whether the three dots (the toolbox) are there; without them the suggestions have the room. */
     fun setMenuButton(on: Boolean) { if (menuButton != on) { menuButton = on; if (!on) toolsOpen = false; invalidate() } }
-    fun toggleTools() { if (!menuButton) return; toolsOpen = !toolsOpen; invalidate() }
+    fun toggleTools() { if (!menuButton) return; toolsOpen = !toolsOpen; endFade() }
     fun closeTools() { if (toolsOpen) { toolsOpen = false; invalidate() } }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
@@ -110,12 +190,21 @@ class SuggestionBar(context: Context) : View(context) {
         }
         if (scrolling()) { drawRow(canvas, c, x0, w); return }
         val e = edges(w)
+        // The word space will insert is in the accent colour, unless that colour would not read on this bar.
+        val readable = ColorMath.luminance(c.accent).let { kotlin.math.abs(it - ColorMath.luminance(c.bar)) > 0.12 }
+        fun tint(s: Slot, alpha: Float): Int {
+            val base = if (s.best && readable) c.accent else c.text
+            return if (alpha >= 0.99f) base else ColorMath.withAlpha(base, (alpha * 255f).toInt())
+        }
         for (i in 0 until 3) {
-            val s = slots.getOrNull(i) ?: continue
-            if (pressedIndex == i) highlight(canvas, c, x0 + e[i], x0 + e[i + 1])
-            // The word space will insert is in the accent colour, unless that colour would not read on this bar.
-            val readable = ColorMath.luminance(c.accent).let { kotlin.math.abs(it - ColorMath.luminance(c.bar)) > 0.12 }
-            drawText(canvas, shown(s), x0 + (e[i] + e[i + 1]) / 2f, h / 2f, e[i + 1] - e[i] - PAD, if (s.best && readable) c.accent else c.text, s.best, s.phrase)
+            val s = slots.getOrNull(i)
+            val g = ghost[i]
+            if (s == null && g == null) continue
+            val cx = x0 + (e[i] + e[i + 1]) / 2f
+            val room = e[i + 1] - e[i] - PAD
+            if (s != null && pressedIndex == i) highlight(canvas, c, x0 + e[i], x0 + e[i + 1])
+            if (g != null) { val a = ghostAlpha(i); if (a > 0.01f) drawText(canvas, shown(g), cx, h / 2f, room, tint(g, a), g.best, g.phrase) }
+            if (s != null) { val a = curAlpha(i); if (a > 0.01f) drawText(canvas, shown(s), cx, h / 2f, room, tint(s, a), s.best, s.phrase) }
         }
     }
 
@@ -225,5 +314,5 @@ class SuggestionBar(context: Context) : View(context) {
 
     private val PAD get() = dp(12f)
 
-    private companion object { const val NONE = -9; const val LEFT = -1; const val QUICK = -2; const val MIN_SCALE = 0.55f }
+    private companion object { const val NONE = -9; const val LEFT = -1; const val QUICK = -2; const val MIN_SCALE = 0.55f; const val FADE_MS = 140L }
 }

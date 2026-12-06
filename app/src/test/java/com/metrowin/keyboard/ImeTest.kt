@@ -250,4 +250,55 @@ class ImeTest {
         ime.onFunction(Key(KeyType.ENTER), false); idle()
         assertEquals(EditorInfo.IME_ACTION_SEARCH, action)
     }
+
+    // --- suggestions are everywhere except where the text is secret ------------------------------------------------------
+
+    @Test fun suggestionsStillAppearWhereTheAppAsksForNone() {
+        start(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
+        type("cia")
+        assertTrue(slotTexts().isNotEmpty())
+        // The app asked for no corrections, and gets none.
+        type("oo ")
+        assertEquals("ciaoo ", text)
+    }
+
+    @Test fun theAppsRequestForNoSuggestionsIsRespectedWhenTheUserWantsThat() {
+        app.prefs.putBoolean(K.SUGGEST_IGNORE_FLAG, false)
+        start(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
+        type("cia")
+        assertTrue(slotTexts().isEmpty())
+    }
+
+    @Test fun passwordFieldsNeverShowSuggestions() {
+        for (variation in listOf(InputType.TYPE_TEXT_VARIATION_PASSWORD, InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)) {
+            start(InputType.TYPE_CLASS_TEXT or variation)
+            type("cia")
+            assertTrue("variation $variation", slotTexts().isEmpty())
+        }
+        start(InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD)
+        assertTrue(slotTexts().isEmpty())
+    }
+
+    @Test fun emailAndWebAddressFieldsGetWordsButNoCorrection() {
+        for (variation in listOf(InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_URI)) {
+            start(InputType.TYPE_CLASS_TEXT or variation)
+            type("cia")
+            assertTrue("variation $variation", slotTexts().isNotEmpty())
+            type("oo ")
+            assertEquals("variation $variation", "ciaoo ", text)
+        }
+    }
+
+    @Test fun nothingIsGuessedBeforeTheFirstLetterOfAnEmailAddress() {
+        start(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+        assertTrue(slotTexts().isEmpty())
+    }
+
+    @Test fun leavingAPasswordFieldForATextFieldBringsTheWordsBack() {
+        start(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        assertTrue(slotTexts().isEmpty())
+        start()
+        type("per")
+        assertTrue(slotTexts().isNotEmpty())
+    }
 }

@@ -38,9 +38,13 @@ class Key(
     }
 }
 
-class KeyboardPage(val rows: List<List<Key>>) {
+/** [splittable]: whether the keys may be drawn as two halves with a gap (not the pad of a number or phone field). */
+class KeyboardPage(val rows: List<List<Key>>, val splittable: Boolean = true) {
     val keys: List<Key> = rows.flatten()
 }
+
+/** The label of the second half of a space bar that was cut in two for a split keyboard (it does not repeat the language name). */
+const val SPACE_RIGHT_HALF = "right"
 
 /** Builds the pages of the keyboard for a language and the user's choices. */
 object KeyboardBuilder {
@@ -74,7 +78,7 @@ object KeyboardBuilder {
         "@" to listOf("©", "®", "™"),
     )
 
-    fun letters(layout: LanguageLayout, showNumberRow: Boolean, showHints: Boolean, multiLanguage: Boolean, showEmoji: Boolean = true): KeyboardPage {
+    fun letters(layout: LanguageLayout, showNumberRow: Boolean, showHints: Boolean, multiLanguage: Boolean, showEmoji: Boolean = true, split: Boolean = false): KeyboardPage {
         val rows = ArrayList<List<Key>>()
         if (showNumberRow) rows += digits.map { d -> Key(KeyType.CHAR, d, popups = withBase(d, symbolPopups[d].orEmpty())) }
         layout.rows.forEachIndexed { index, letters ->
@@ -92,7 +96,7 @@ object KeyboardBuilder {
             if (isLast) keys += Key(KeyType.BACKSPACE, weight = 1.5f, special = true)
             rows += keys
         }
-        rows += bottomRow("?123", KeyType.SYMBOLS, multiLanguage, showEmoji)
+        rows += bottomRow("?123", KeyType.SYMBOLS, multiLanguage, showEmoji, split)
         return KeyboardPage(rows)
     }
 
@@ -101,7 +105,7 @@ object KeyboardBuilder {
      * page 3 what is left (quotes, fractions, rare currencies). The currency of the language is where Gboard has the dollar, and the quotes
      * of the language come first on page 3, so "€" is at hand on an Italian keyboard and "£" on a British one.
      */
-    fun symbols(page: Page, showNumberRow: Boolean, layout: LanguageLayout? = null, showEmoji: Boolean = true): KeyboardPage {
+    fun symbols(page: Page, showNumberRow: Boolean, layout: LanguageLayout? = null, showEmoji: Boolean = true, split: Boolean = false): KeyboardPage {
         val rows = ArrayList<List<Key>>()
         fun chars(s: String) = s.split(' ').map { c -> Key(KeyType.CHAR, c, popups = withBase(c, symbolPopups[c].orEmpty())) }
         fun toggle(n: Int) = Key(KeyType.SYMBOLS_PAGE, "$n/3", 1.5f, special = true)
@@ -130,7 +134,7 @@ object KeyboardBuilder {
                 rows += listOf(toggle(3)) + chars("₹ ₩ ₺ ₽ ₴ ₪ ₿") + backspace
             }
         }
-        rows += bottomRow("ABC", KeyType.SYMBOLS, false, showEmoji)
+        rows += bottomRow("ABC", KeyType.SYMBOLS, false, showEmoji, split)
         return KeyboardPage(rows)
     }
 
@@ -142,16 +146,19 @@ object KeyboardBuilder {
             chars(if (phone) "+ 0 #" else ". 0 -") ,
             listOf(Key(KeyType.CHAR, if (phone) "*" else ",", 1f), Key(KeyType.SPACE, weight = 1f), Key(KeyType.BACKSPACE, weight = 1f, special = true), Key(KeyType.ENTER, weight = 1f, special = true)),
         )
-        return KeyboardPage(rows)
+        return KeyboardPage(rows, splittable = false)
     }
 
-    private fun bottomRow(toggleLabel: String, toggleType: KeyType, multiLanguage: Boolean, showEmoji: Boolean): List<Key> = buildList {
+    private fun bottomRow(toggleLabel: String, toggleType: KeyType, multiLanguage: Boolean, showEmoji: Boolean, split: Boolean = false): List<Key> = buildList {
         add(Key(toggleType, toggleLabel, 1.5f, special = true))
         if (showEmoji) add(Key(KeyType.EMOJI, "☺", 1f, special = true))
         if (multiLanguage) add(Key(KeyType.LANGUAGE, "", 1f, special = true))
         add(Key(KeyType.CHAR, ",", 0.8f, popups = withBase(",", symbolPopups[","].orEmpty())))
         // The space bar takes the room of the keys that are not there.
-        add(Key(KeyType.SPACE, "", 4.2f - (if (multiLanguage) 1f else 0f) + (if (showEmoji) 0f else 1f)))
+        val space = 4.2f - (if (multiLanguage) 1f else 0f) + (if (showEmoji) 0f else 1f)
+        // A split keyboard has half a space bar under each thumb; both halves are the space bar.
+        if (split) { add(Key(KeyType.SPACE, "", space / 2f)); add(Key(KeyType.SPACE, SPACE_RIGHT_HALF, space / 2f)) }
+        else add(Key(KeyType.SPACE, "", space))
         add(Key(KeyType.CHAR, ".", 0.8f, popups = withBase(".", symbolPopups["."].orEmpty())))
         add(Key(KeyType.ENTER, "", 1.5f, special = true))
     }
