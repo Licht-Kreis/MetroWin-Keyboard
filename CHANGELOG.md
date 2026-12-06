@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 26.12.05-lc.1
 
 - **A sound for each kind of key:** besides one sound for every key, letters, the space bar, backspace, enter, and shift / ?123 / emoji / language can each have a file of their own. A group without a file uses the one-for-all file, then the built-in click, so one key can be replaced and the rest left alone. Included in the backup. *Settings → Sound and vibration → Your own sounds, key by key*.
 - **Suggestions almost everywhere:** words now show in any field where words are typed, including those where an app asks for "no suggestions" (that request is about corrections, which stay off there; a switch brings the old behaviour back) and e-mail and web address fields (completion only: never corrected or learned). Never in password fields. A language that is still loading no longer holds up the words of the one being typed, and a failure in the engine no longer leaves the bar stale.
