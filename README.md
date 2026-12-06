@@ -12,7 +12,7 @@
   <img alt="Languages: 18" src="https://img.shields.io/badge/layouts-18-1ba1e2">
 </p>
 
-<p align="center"><b>English</b> · <a href="README.it.md">Italiano</a></p>
+<p align="center"><b>English</b></p>
 
 > **This is a fork.** It is based on [MetroWin Keyboard](https://github.com/developerkenshi-coder/MetroWin-Keyboard) by developerkenshi-coder, whose work this project builds on and whose design it keeps. It still has the original's application id (`com.metrowin.keyboard`), so **it cannot be installed next to the original**: installing one over the other needs the same signing key, or an uninstall first (use *Backup* to carry your settings across). It is not affiliated with or endorsed by the original project. See [What is different](#what-is-different) for exactly what was added and changed.
 
