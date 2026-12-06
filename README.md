@@ -1,20 +1,18 @@
 <h1 align="center">MetroWin Keyboard</h1>
 
 <p align="center">
-  <b>The Windows Phone keyboard, on Android.</b><br>
+  <b>The Windows Phone keyboard, on Android, with a sound for every kind of key, suggestions almost everywhere and a split layout for tablets and foldables.</b><br>
   Flat Metro keys, big light type, swipe typing, translation, GIFs, clipboard history, voice typing.<br>
   Free software. No ads, no analytics, no trackers: what you type stays on your phone.
 </p>
 
 <p align="center">
   <a href="LICENSE"><img alt="License: GPL-3.0-or-later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-1ba1e2"></a>
-  <a href="https://github.com/developerkenshi-coder/MetroWin-Keyboard/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/developerkenshi-coder/MetroWin-Keyboard?label=release&color=1ba1e2"></a>
   <img alt="Android 8.0+" src="https://img.shields.io/badge/Android-8.0%2B-1ba1e2">
-  <a href="https://github.com/developerkenshi-coder/MetroWin-Keyboard/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/developerkenshi-coder/MetroWin-Keyboard/total?color=1ba1e2"></a>
   <img alt="Languages: 17" src="https://img.shields.io/badge/layouts-17-1ba1e2">
 </p>
 
-<p align="center"><b>English</b> · <a href="README.it.md">Italiano</a></p>
+> **This is a fork.** It is based on [MetroWin Keyboard](https://github.com/developerkenshi-coder/MetroWin-Keyboard) by developerkenshi-coder, whose work this project builds on and whose design it keeps. It still has the original's application id (`com.metrowin.keyboard`), so **it cannot be installed next to the original**: installing one over the other needs the same signing key, or an uninstall first (use *Backup* to carry your settings across). It is not affiliated with or endorsed by the original project. See [What is different](#what-is-different) for exactly what was added and changed.
 
 <p align="center"><img src="docs/screenshots/looks.png" width="92%" alt="Classic, Modern Glass and Modern Droid"></p>
 
@@ -26,15 +24,35 @@
   <img src="docs/screenshots/settings.png" width="19%" alt="Settings">
 </p>
 
-Made to work together with [MetroWin Launcher](https://github.com/developerkenshi-coder/MetroWinLauncher): same three looks, same 20 colours, and it keeps out of the way in the launcher's search box. It works fine with any other launcher too.
+## What is different
 
-> **Looking for the matching launcher?** MetroWin Keyboard is made to live next to **[MetroWin Launcher](https://github.com/developerkenshi-coder/MetroWinLauncher)**, a free, open source Windows Phone style home screen for Android: live tiles, the pivot settings, the same colours. Install both and your phone looks and types like one system.
+Compared with the original MetroWin Keyboard (version 26.2S). The full list is in [CHANGELOG.md](CHANGELOG.md).
+
+**Added**
+
+- **A sound for each kind of key** (*Settings → Sound and vibration → Your own sounds, key by key*): letters and symbols, the space bar, backspace, enter, and shift / ?123 / emoji / language can each have an audio file of your own. A group without a file plays the "one sound for every key" file if you chose one, and the built-in click otherwise, so you can replace the space bar alone and leave the rest. *Remove my sounds* goes back to the built-in click. The files are part of the backup.
+- **Split keyboard** (*Settings → Size and layout → Split keyboard*): two halves with a gap between them, for typing with both thumbs on a big screen. *Automatic* splits on tablets and unfolded foldables (a screen of 600 dp or more on its smaller side, so a phone turned sideways stays whole) and looks again when you fold or unfold; *Always* and *Off* are there too, and the gap is adjustable. The space bar becomes half under each thumb, shift, backspace and enter still reach the outer edges, and the number pad is never split. The preview in the settings shows it.
+- **Suggestions fade** (*Settings → Suggestions and learning → Fade suggestions in and out*): a word that appears, goes or is replaced on the bar fades in and out over a fraction of a second. A word that is only getting longer as you type changes at once, so the bar does not blur while you write. It can be switched off, and it does nothing when the system's animations are off.
+
+**Changed**
+
+- **Suggestions show almost everywhere.** Before, the bar worked only in plain text fields and went blank wherever an app asked for "no suggestions", as some apps do in their search, chat and login fields. Now the words show in every field where words are typed, never in password fields. That request is about corrections, which stay off in those fields; *Always show suggestions* (on by default) can be turned off to respect it fully. E-mail and web address fields get completion only: no correction and no learning, and nothing is guessed before the first letter. Number and phone pads and fields that take raw keys show nothing, as before.
+- **The bar is steadier.** A second language that is still loading no longer holds up the words of the language you are typing in, and a failure in the engine shows what you typed instead of leaving the bar stale or empty.
+- **One sound for every key** now clears the sounds chosen key by key, so what you pick last is what you hear.
+
+**Planned**
+
+- A Japanese keyboard, with kana and QWERTY (romaji) input to choose from. Not there yet.
+
+Everything else is as in the original: the typing engine, smart correction, calibration, clipboard, translation, GIFs, emoji, voice typing, backup, the launcher integration, the 17 layouts and the three looks.
 
 ## Install
 
-1. Download the APK from the [latest release](../../releases/latest) and open it (allow your browser or file manager to install unknown apps).
-2. Open **MetroWin Keyboard**. A guided set-up turns the keyboard on and selects it, noticing by itself when each step is done.
-3. A tutorial is in the app and inside the keyboard (the three dots, then **?**).
+You can check the releases tab on this repository or build it from source (below), then open the APK on your phone (allow your browser or file manager to install unknown apps).
+
+1. Open **MetroWin Keyboard**. A guided set-up turns the keyboard on and selects it, noticing by itself when each step is done.
+2. A tutorial is in the app and inside the keyboard (the three dots, then **?**).
+3. **Switch off the update check** in *Settings → Updates*: it still looks at the original project's releases, not this fork's.
 
 Android 8.0 (API 26) or newer.
 
@@ -46,7 +64,7 @@ Android 8.0 (API 26) or newer.
 - **Symbols like Gboard**: three pages (numbers and common signs; maths, currencies and marks; quotes, fractions and the rest), with the currency of your language where the dollar is (€, £, zł, Kč, kr, lei, ₺, ₽, ₴, ₪). Hold the symbols key to open the emoji instead, and the emoji key can be removed to lengthen the space bar.
 - A colour preview of the key you press, as on Windows Phone.
 - Correction that **Backspace undoes** and learns from (smart: it weighs where your finger landed, the words around it and what you undid before; it offers a missing space), accent fixing, completion, next-word and phrase prediction, offensive words blocked (plus your own list).
-- Learns from you, **on the phone only**; never in password fields; exportable and erasable.
+- Suggestions on the bar almost everywhere, except in password fields; learns from you, **on the phone only**, never in password fields; exportable and erasable.
 
 **Tools**, one tap from the bar. **SpaceTask**: hold the space bar and the tools rise out of it with an animation; slide to one without lifting the finger and let go. (With SpaceTask off, the three dots open the toolbox.) A **quick button** goes straight to the clipboard (or any tool you choose), with a dot when something new was copied.
 - **Clipboard** history with a limit you choose, pinned items and **pictures**.
@@ -65,9 +83,9 @@ Android 8.0 (API 26) or newer.
 
 **Looks**: *Classic* (flat Windows Phone), *Modern Glass*, *Modern Droid* (Material You colours on Android 12+), dark / light / system, 20 Windows Phone colours or your own, pure black, a photo behind the keys (its colour becomes the accent), and, optionally, a keyboard that follows the colour of the app under it.
 
-**Size**: a live preview, key height (portrait and landscape), keyboard width with left / centre / right position, key spacing, number row on or off, and an automatic calibration that learns from a few typed sentences where your fingers land.
+**Size**: a live preview, key height (portrait and landscape), keyboard width with left / centre / right position, key spacing, number row on or off, a **split keyboard** for tablets and foldables, and an automatic calibration that learns from a few typed sentences where your fingers land.
 
-**Feedback**: a Windows Phone style click (synthesised, nothing of Microsoft's inside), Android's sound or your own file; vibration with adjustable strength.
+**Feedback**: a Windows Phone style click (synthesised, nothing of Microsoft's inside), Android's sound, or your own files, **one for every key or a different one for letters, space, backspace, enter and the other keys**; vibration with adjustable strength.
 
 ## Privacy and permissions
 
@@ -76,43 +94,27 @@ No analytics, ads or trackers. The full list is in [PRIVACY.md](PRIVACY.md).
 | Permission | Why |
 | --- | --- |
 | `RECORD_AUDIO` | Voice typing only; asked when you tap the microphone |
-| `INTERNET` | Only for GIFs and translation, from the service you chose, when you ask; and the update check, which asks this keyboard's own repository on GitHub every 12 hours (can be switched off) |
+| `INTERNET` | Only for GIFs and translation, from the service you chose, when you ask; and the update check, which asks the original project's repository on GitHub every 12 hours (can be switched off) |
 | `REQUEST_INSTALL_PACKAGES` | Only to open the installer on a new version you chose to download in *Settings → Updates* |
 | `RECEIVE_BOOT_COMPLETED` | Keeps the 12-hour update check after a restart |
 | `VIBRATE` | Key vibration |
 
 Backups and device transfer are disabled for the app's data. The colour service is off until you turn it on in the accessibility settings, reads no text and sends nothing.
 
-## MetroWin Launcher
-
-[**MetroWin Launcher**](https://github.com/developerkenshi-coder/MetroWinLauncher) is the other half of this project: a free and open source launcher that brings the Windows Phone Start screen, pivot settings and live tiles to Android. The keyboard recognises it, imports its theme file and follows its look and colours; see [docs/LAUNCHER_INTEGRATION.md](docs/LAUNCHER_INTEGRATION.md). It is also listed inside the app, under *About → Other projects*.
-
-## Other projects
-
-| | Project | |
-| --- | --- | --- |
-| Open source | [MetroWin Keyboard](https://github.com/developerkenshi-coder/MetroWin-Keyboard) | this keyboard |
-| Open source | [MetroWin Launcher](https://github.com/developerkenshi-coder/MetroWinLauncher) | the Windows Phone style launcher |
-| Not open source | [SpesaTracker](https://play.google.com/store/apps/details?id=com.spesatracker.app) | on Google Play |
-
 ## Build from source
 
 JDK 17 or newer and the Android SDK (platform 35).
 
 ```sh
-git clone https://github.com/developerkenshi-coder/MetroWin-Keyboard.git
-cd MetroWin-Keyboard
+git clone <the address of this repository>
+cd <the cloned folder>
 ./gradlew assembleDebug          # app/build/outputs/apk/debug/app-debug.apk
 ./gradlew testDebugUnitTest      # engine, keyboard and tutorial tests on the JVM
 ./gradlew assembleRelease        # needs keystore.properties (see app/build.gradle.kts); -PsignWithDebugKey=true for a test build
 ```
 
-## Contributing
-
-Bug reports and ideas are welcome in the issue tracker, in English or Italian. See [CONTRIBUTING.md](CONTRIBUTING.md), which includes the checklist for adding a feature (and its tutorial page). Security issues: [SECURITY.md](SECURITY.md).
-
 ## License and credits
 
-GNU General Public License v3.0 or later ([LICENSE](LICENSE)). Fonts are Open Sans (SIL Open Font License 1.1); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+GNU General Public License v3.0 or later ([LICENSE](LICENSE)). The original MetroWin Keyboard is by developerkenshi-coder, who also makes [MetroWin Launcher](https://github.com/developerkenshi-coder/MetroWinLauncher); this fork keeps its licence and its history. Fonts are Open Sans (SIL Open Font License 1.1); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-MetroWin Keyboard is an independent project. It is not affiliated with or endorsed by Microsoft or Google; Windows Phone is a trademark of Microsoft Corporation.
+This is an independent project. It is not affiliated with or endorsed by Microsoft or Google; Windows Phone is a trademark of Microsoft Corporation.
