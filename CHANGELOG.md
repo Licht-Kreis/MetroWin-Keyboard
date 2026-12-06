@@ -1,5 +1,17 @@
 # Changelog
 
+## 26.12.06-lc.1
+
+- **Japanese:** a QWERTY layout (日本語) where rōmaji becomes kana as you type, with 、 and 。 beside the space bar and ー on the bottom row. The bar offers the hiragana, about 250 common words in kanji and the katakana; space writes the first one without a space after it, enter writes the kana without a new line, backspace takes back the last syllable. Not a full kana-to-kanji conversion: kanji only for the words of the small bundled list. Swipe typing and automatic capitals are off on this layout. *Settings → Languages and dictionaries*.
+- **Dictation looks different:** the microphone takes the far left of the bar while you dictate, with "Listening…" (three softly pulsing dots) and a flat Metro waveform of what the phone hears; the quick button on the right is no longer covered. Space or backspace stops dictation (a setting: any key, or none); what was heard stays in the field. *Settings → Voice typing*.
+- **A microphone that is always on the bar:** an option to keep it at the far left, as on Windows Phone 10. *Settings → Voice typing → Microphone on the bar*.
+- **More than three suggestions:** up to ten; three in view, the rest in pages that the finger slides in sideways while the microphone, the three dots and the quick button stay put; small dots under the words show there are more. The engine now offers up to nine words for a typed word (it was six). *Settings → Suggestions and learning → More suggestions*.
+- **Turnstile animation (off by default):** the keys swing in like a Windows Phone turnstile when the keyboard appears, when you switch to symbols and when you come back from the emoji or another panel; the suggestions fade in the first time. Short, and skipped when the system's animations are off. *Settings → Appearance → Turnstile animation*.
+- **The quick button can be removed:** *None* in *Settings → Typing → Quick button*; the suggestions get its room and the clipboard stays in the toolbox.
+- **Updates from this fork:** the update check now asks `Licht-Kreis/MetroWin-Keyboard`.
+- **"On GitHub" replaces "Other projects":** the author's profile and the Licht Kreis organization.
+- **Tutorial pages** for the sound per key, the split keyboard, Japanese, more suggestions and the turnstile; the voice page is brought up to date.
+
 ## 26.12.05-lc.1
 
 - **A sound for each kind of key:** besides one sound for every key, letters, the space bar, backspace, enter, and shift / ?123 / emoji / language can each have a file of their own. A group without a file uses the one-for-all file, then the built-in click, so one key can be replaced and the rest left alone. Included in the backup. *Settings → Sound and vibration → Your own sounds, key by key*.

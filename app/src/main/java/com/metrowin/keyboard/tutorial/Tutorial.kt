@@ -23,7 +23,7 @@ data class TutorialPage(
 
 object Tutorial {
     /** Raise this when a page is added. */
-    const val VERSION = 5
+    const val VERSION = 6
 
     val pages: List<TutorialPage> = listOf(
         TutorialPage("welcome", R.string.tut_welcome_title, R.string.tut_welcome_body),
@@ -49,6 +49,11 @@ object Tutorial {
         TutorialPage("calibration", R.string.tut_calibration_title, R.string.tut_calibration_body, since = 4),
         TutorialPage("update", R.string.tut_update_title, R.string.tut_update_body, since = 4),
         TutorialPage("languages", R.string.tut_languages_title, R.string.tut_languages_body, Icon.GLOBE),
+        TutorialPage("sounds", R.string.tut_sounds_title, R.string.tut_sounds_body, since = 6),
+        TutorialPage("split", R.string.tut_split_title, R.string.tut_split_body, since = 6),
+        TutorialPage("japanese", R.string.tut_japanese_title, R.string.tut_japanese_body, Icon.GLOBE, since = 6),
+        TutorialPage("morewords", R.string.tut_morewords_title, R.string.tut_morewords_body, since = 6),
+        TutorialPage("turnstile", R.string.tut_turnstile_title, R.string.tut_turnstile_body, since = 6),
         TutorialPage("privacy", R.string.tut_privacy_title, R.string.tut_privacy_body),
         TutorialPage("launcher", R.string.tut_launcher_title, R.string.tut_launcher_body),
     )

@@ -9,6 +9,8 @@ name=Italiano
 locale=it_IT
 dict=it               (optional)
 apostrophe=break      (join: "don't" is one word. break: "l'albero" is two)
+input=romaji          (optional: the letters are rōmaji and become kana as they are typed, as in the Japanese layout)
+comma=、 period=。     (optional: what the two keys beside the space bar type; "," and "." if left out)
 row=q w e r t y u i o p
 row=a s d f g h j k l
 row=z x c v b n m

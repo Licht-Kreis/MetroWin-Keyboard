@@ -23,6 +23,8 @@ class VoiceInput(private val context: Context, private val prefs: Prefs, private
         fun onNeedPermission()
         fun onUnavailable()
         fun onError(code: Int)
+        /** How loud it is now, in dB as the recogniser reports it (about -2 for silence to 10 for a loud voice); for the waveform. */
+        fun onLevel(db: Float) {}
     }
 
     private var recognizer: SpeechRecognizer? = null
@@ -71,7 +73,7 @@ class VoiceInput(private val context: Context, private val prefs: Prefs, private
     private val listener = object : RecognitionListener {
         override fun onReadyForSpeech(params: Bundle?) {}
         override fun onBeginningOfSpeech() {}
-        override fun onRmsChanged(rmsdB: Float) {}
+        override fun onRmsChanged(rmsdB: Float) { if (active) callbacks.onLevel(rmsdB) }
         override fun onBufferReceived(buffer: ByteArray?) {}
         override fun onEndOfSpeech() {}
         override fun onEvent(eventType: Int, params: Bundle?) {}

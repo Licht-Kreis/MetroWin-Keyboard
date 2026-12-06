@@ -99,7 +99,7 @@ class Suggester(
         val auto = if (o.autocorrect && !known && fix != null && !ambiguous && lower.length >= 2 && isSafeFix(lower, fix) && !(o.usePersonal && user.isRejected(lower, fix.word))) fix.word else null
         val list = ArrayList<String>()
         if (auto != null) list += auto
-        for (w in ordered) if (w != auto && list.size < 6) list += w
+        for (w in ordered) if (w != auto && list.size < MAX_CANDIDATES) list += w
         return WordSuggestions(
             typed, list.map { Text.matchCase(typed, it, locale) }, auto?.let { Text.matchCase(typed, it, locale) }, known,
             ordered.take(12).map { it to (scores[it] ?: 0.0) }, if (auto != null) fix?.score else null, ambiguous,
@@ -179,7 +179,9 @@ class Suggester(
         return if (words.size >= 2) words.joinToString(" ") else null
     }
 
-    private companion object {
+    internal companion object {
+        /** The most words offered for one typed word: the bar shows three and the finger slides the rest in (ten with the typed word itself). */
+        const val MAX_CANDIDATES = 9
         const val TIE = 0.7             // closer than this and two corrections are too alike to pick one for the user
         const val ACCENT_BONUS = 4.0    // the same word with its accents is nearly always what was meant
     }

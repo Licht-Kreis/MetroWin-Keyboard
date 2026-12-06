@@ -57,6 +57,9 @@ import com.metrowin.keyboard.ui.TranslatePanel
 import com.metrowin.keyboard.ui.TutorialPanel
 import com.metrowin.keyboard.ui.EmojiPanel
 import com.metrowin.keyboard.ui.EmojiResults
+import com.metrowin.keyboard.engine.JapaneseCandidates
+import com.metrowin.keyboard.engine.JapaneseWords
+import com.metrowin.keyboard.engine.RomajiBuffer
 import com.metrowin.keyboard.ui.GifPanel
 import com.metrowin.keyboard.ui.Icon
 import com.metrowin.keyboard.ui.ImageLoader
@@ -70,6 +73,13 @@ import com.metrowin.keyboard.voice.VoiceInput
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.Executors
+
+/** The most suggestions the bar holds: three in view and, with the setting on, up to seven more in pages the finger slides in. */
+private const val MAX_SLOTS = 10
+
+private const val TURNSTILE_FIRST_MS = 260L
+private const val TURNSTILE_PAGE_MS = 190L
+private const val TURNSTILE_ANGLE = -62f
 
 /**
  * The MetroWin keyboard. This class owns the text logic: what is being typed (the composing word), when a word ends, what is
@@ -128,6 +138,10 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     private var emojiSearching = false
     private val emojiQuery = StringBuilder()
     private val composing = StringBuilder()
+    // Japanese: the letters typed on a rōmaji layout become kana as they go. [composing] is what the field shows (kana and the letters still
+    // waiting); [romaji] knows what it is made of. They are in step when the display matches (a word that was ended some other way leaves
+    // [romaji] stale, and it is simply started again at the next letter).
+    private val romaji = RomajiBuffer()
 
     // Where each letter of the word being typed was tapped, for the correction (see Corrector). Kept as a log of the last letters typed
     // that is checked against the word before use, so a word that was not typed key by key (a restored one) simply has no touch data.
@@ -252,6 +266,8 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         updateShiftFromCursor()
         updateSuggestions()
         captureClip(copied = false)
+        // The keyboard comes up in a text field (not a restart of the same one): it swings in, and the words fade in after it.
+        if (!restarting && prefs.turnstile) { turnstile(TURNSTILE_FIRST_MS); bar?.playIntro() }
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -385,8 +401,9 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         val land = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         kb.setMetrics(if (land) prefs.keyHeightLand else prefs.keyHeight, prefs.keyGap, prefs.keyboardWidth, prefs.keyboardAlign)
         kb.setBias(prefs.calibBias(land)); kb.setTouchSigma(prefs.calibSigma); kb.setHoldSymbolsEmoji(prefs.symbolsHoldEmoji); kb.setSpaceTask(spaceTaskItems()); bar?.setMenuButton(!prefs.spaceTask)
-        kb.setBehavior(prefs.longPressSymbols, prefs.longPressMs, prefs.swipe && field == Field.TEXT, prefs.spaceCursor, prefs.keyHints, prefs.keyPreview)
-        bar?.setFade(prefs.suggestFade); bar?.setQuickTool(Tool.from(prefs.quickTool)); bar?.setBadge(clipBadge && Tool.from(prefs.quickTool) == Tool.CLIPBOARD)
+        kb.setBehavior(prefs.longPressSymbols, prefs.longPressMs, prefs.swipe && field == Field.TEXT && !currentLayout().romaji, prefs.spaceCursor, prefs.keyHints, prefs.keyPreview)
+        bar?.setFade(prefs.suggestFade); bar?.setQuickTool(Tool.quickFrom(prefs.quickTool)); bar?.setBadge(clipBadge && Tool.quickFrom(prefs.quickTool) == Tool.CLIPBOARD)
+        bar?.setMicButton(prefs.micButton); bar?.setVoiceLabel(getString(R.string.voice_listening_word))
         clipboardPanel?.setImagesEnabled(prefs.clipboardImages)
         feedback.prepare()
         val layout = currentLayout()
@@ -466,7 +483,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     }
 
     private fun updateShiftFromCursor() {
-        if (!prefs.autoCaps || field != Field.TEXT || inLauncher || page != Page.LETTERS || shift == 2) return
+        if (!prefs.autoCaps || field != Field.TEXT || inLauncher || page != Page.LETTERS || shift == 2 || currentLayout().romaji) return
         val info = currentInputEditorInfo ?: return
         val caps = currentInputConnection?.getCursorCapsMode(info.inputType) ?: 0
         setShift(if (caps != 0) 1 else 0)
@@ -477,8 +494,16 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     // --- keys -------------------------------------------------------------------------------------------------------
 
     override fun onPress(key: Key) {
+        // A key may end dictation (the setting): space and backspace by default, any key, or none. What was heard stays in the field.
+        if (voice.isActive && stopsDictation(key)) voice.stop()
         endVoiceText()
         feedback.press(key.type)
+    }
+
+    private fun stopsDictation(key: Key) = when (prefs.voiceStop) {
+        "any" -> true
+        "never" -> false
+        else -> key.type == KeyType.SPACE || key.type == KeyType.BACKSPACE
     }
 
     override fun onTouch(likelihood: Map<Char, Float>) { pendingTouch = likelihood }
@@ -505,7 +530,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
             KeyType.BACKSPACE -> { lastSwipe = null; backspace(repeat) }
             KeyType.ENTER -> { lastSwipe = null; enter() }
             KeyType.SPACE -> { lastSwipe = null; space() }
-            KeyType.SYMBOLS -> { finishWord(false); page = if (page == Page.LETTERS) Page.SYMBOLS_1 else Page.LETTERS; applyKeyboardPage() }
+            KeyType.SYMBOLS -> { finishWord(false); page = if (page == Page.LETTERS) Page.SYMBOLS_1 else Page.LETTERS; applyKeyboardPage(); turnstile(TURNSTILE_PAGE_MS) }
             KeyType.SYMBOLS_PAGE -> { page = when (page) { Page.SYMBOLS_1 -> Page.SYMBOLS_2; Page.SYMBOLS_2 -> Page.SYMBOLS_3; else -> Page.SYMBOLS_1 }; applyKeyboardPage() }
             KeyType.EMOJI -> { finishWord(false); showPanel(Panel.EMOJI) }
             KeyType.LANGUAGE -> switchLanguage()
@@ -539,6 +564,9 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         val ic = currentInputConnection ?: return
         lastCorrection = null
         val layout = currentLayout()
+        if (japaneseOn() && page == Page.LETTERS && text.length == 1 && (text[0] in 'a'..'z' || text[0] in 'A'..'Z' || text[0] == 'ー')) {
+            typeRomaji(ic, text[0]); return
+        }
         val isWord = suggestOn && page == Page.LETTERS &&
             (text.all { Text.isWordChar(it) } || (text.length == 1 && Text.isApostrophe(text[0]) && layout.joinApostrophe && composing.isNotEmpty()))
         if (isWord) {
@@ -561,6 +589,42 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         }
     }
 
+    // --- Japanese (rōmaji to kana) ---------------------------------------------------------------------------------
+
+    /** The layout in use writes rōmaji as kana, and the field is one for text (not a password, an address or a number). */
+    private fun japaneseOn() = currentLayout().romaji && field == Field.TEXT
+
+    private fun romajiInSync() = !romaji.isEmpty && romaji.display() == composing.toString()
+
+    private fun japaneseWords(): JapaneseWords = JapaneseWords.load(this)
+
+    private fun japaneseCandidates(): List<String> = JapaneseCandidates.build(romaji, japaneseWords(), MAX_SLOTS)
+
+    private fun typeRomaji(ic: android.view.inputmethod.InputConnection, ch: Char) {
+        if (composing.isEmpty()) romaji.clear()
+        romaji.type(if (ch == 'ー') '-' else ch.lowercaseChar())
+        composing.setLength(0); composing.append(romaji.display())
+        tapped.clear(); latest = null
+        ic.setComposingText(composing, 1)
+        autoSpace = false
+        if (shift == 1) setShift(0)
+        updateSuggestions()
+    }
+
+    /** Writes [text] in place of the word being composed (no space after: Japanese is written without them). */
+    private fun commitJapanese(text: String) {
+        composing.setLength(0); romaji.clear()
+        latest = null; lastCorrection = null; autoSpace = false
+        currentInputConnection?.commitText(text, 1)
+    }
+
+    private fun showJapanese(b: SuggestionBar) {
+        suggestSeq++; latest = null
+        if (composing.isEmpty() || !romajiInSync()) { b.setSlots(listOf(null, null, null)); return }
+        val c = japaneseCandidates()
+        b.setSlots((0 until 3).map { i -> c.getOrNull(i)?.let { Slot(it, best = i == 0) } }, if (prefs.moreSuggestions) c.drop(3).map { Slot(it) } else emptyList())
+    }
+
     private fun updateShiftSoon() = main.postDelayed({ updateShiftFromCursor() }, 30)
 
     private fun space() {
@@ -569,6 +633,13 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         if (emojiSearching) { typeIntoEmojiSearch(" "); return }
         val ic = currentInputConnection ?: return
         val now = SystemClock.uptimeMillis()
+        if (japaneseOn() && composing.isNotEmpty() && romajiInSync()) {
+            // Space writes the first thing the bar offers (the hiragana, or what was typed if it is not Japanese), and no space.
+            commitJapanese(japaneseCandidates().first())
+            lastSpaceTime = 0
+            refreshContext(); updateSuggestions()
+            return
+        }
         if (composing.isNotEmpty()) {
             finishWord(autocorrect = true, delimiter = " ")
             ic.commitText(" ", 1)
@@ -595,6 +666,8 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         if (gifSearching) { gifPanel?.run(gifQuery.toString().ifBlank { null }); exitGifSearch(); return }
         if (emojiSearching) { showPanel(Panel.EMOJI); return }
         val ic = currentInputConnection ?: return
+        // As on any Japanese keyboard, Enter while a word is being written writes it as kana and does nothing else.
+        if (japaneseOn() && composing.isNotEmpty() && romajiInSync()) { commitJapanese(romaji.hiragana()); refreshContext(); updateSuggestions(); return }
         finishWord(autocorrect = true, delimiter = "\n")
         val info = currentInputEditorInfo
         val action = (info?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
@@ -613,6 +686,14 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
             return
         }
         val ic = currentInputConnection ?: return
+        if (japaneseOn() && composing.isNotEmpty() && romajiInSync()) {
+            // Takes back what is on screen: the waiting letter, or else the last syllable.
+            romaji.backspace()
+            composing.setLength(0); composing.append(romaji.display())
+            if (composing.isEmpty()) ic.commitText("", 1) else ic.setComposingText(composing, 1)
+            updateSuggestions()
+            return
+        }
         if (composing.isNotEmpty()) {
             composing.setLength(composing.length - 1)
             tapped.removeLastOrNull()
@@ -652,6 +733,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     /** Ends the word being typed: applies the automatic correction if wanted, learns it, and commits it. */
     private fun finishWord(autocorrect: Boolean, delimiter: String = "") {
         if (composing.isEmpty()) return
+        if (japaneseOn() && romajiInSync()) { commitJapanese(romaji.hiragana()); return }
         val ic = currentInputConnection
         val typed = composing.toString()
         var final = typed
@@ -683,6 +765,8 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         // A panel (GIFs, clipboard, translation...) has the place of the keys: the bar must not go on offering the words of what was
         // just typed above it, as if the keys were still there.
         if (panel != Panel.NONE) { latest = null; suggestSeq++; b.setSlots(listOf(null, null, null)); return }
+        // Japanese: the bar offers the kana, the words in kanji and the katakana of what was typed, not the words of a dictionary.
+        if (japaneseOn()) { showJapanese(b); return }
         // ":dog": the emoji for the word after a colon take the bar (the colon itself is already in the text, the word is being composed).
         val wanted = emojiWanted()
         if (wanted != null) {
@@ -703,6 +787,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         val p1 = prevWord; val p2 = prevWord2
         val touch = touchOf(typed)
         val ctx = ctxWords; val after = afterWord
+        val more = prefs.moreSuggestions
         val home = currentLayout().id
         val ids = if (prefs.multiLanguage) (listOf(home) + activeLayouts().map { it.id }.filter { it != home }).take(4) else listOf(home)
         // Only the languages that are already loaded are used now. One that is not is loaded on the side, and the words are asked again
@@ -717,7 +802,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
                     val r = poly.forTyped(typed, p1, p2, after, opts, touch, ctx)
                     main.post { if (seq == suggestSeq) { latest = r; showWordSlots(r) } }
                 } else {
-                    val next = poly.nextWords(p1, p2, 3, opts, ctx)
+                    val next = poly.nextWords(p1, p2, if (more) MAX_SLOTS else 3, opts, ctx)
                     val phrase = poly.phrase(p1, opts, ctx)
                     main.post { if (seq == suggestSeq) { latest = null; showNextSlots(next, phrase) } }
                 }
@@ -755,24 +840,38 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         return tail.map { it.touch }
     }
 
+    /** The suggestions after the first three, for the pages the finger slides in: ten words at most in all. */
+    private fun extras(rest: List<String>, phrase: Boolean = false): List<Slot> =
+        if (!prefs.moreSuggestions) emptyList() else rest.take(MAX_SLOTS - 3).map { Slot(it, phrase = phrase) }
+
     private fun showWordSlots(r: WordSuggestions) {
         val others = r.candidates.filter { it != r.autocorrect && !it.equals(r.typed, true) }
-        val slots: List<Slot?> = if (r.autocorrect != null) {
-            listOf(Slot(r.typed, literal = true), Slot(r.autocorrect, best = true), others.getOrNull(0)?.let { Slot(it) })
+        val slots: List<Slot?>
+        val rest: List<String>
+        if (r.autocorrect != null) {
+            slots = listOf(Slot(r.typed, literal = true), Slot(r.autocorrect, best = true), others.getOrNull(0)?.let { Slot(it) })
+            rest = others.drop(1)
         } else {
-            listOf(others.getOrNull(0)?.let { Slot(it) }, Slot(r.typed, literal = !r.typedIsKnown, best = r.typedIsKnown), others.getOrNull(1)?.let { Slot(it) })
+            slots = listOf(others.getOrNull(0)?.let { Slot(it) }, Slot(r.typed, literal = !r.typedIsKnown, best = r.typedIsKnown), others.getOrNull(1)?.let { Slot(it) })
+            rest = others.drop(2)
         }
-        bar?.setSlots(slots)
+        bar?.setSlots(slots, extras(rest))
     }
 
     private fun showNextSlots(next: List<String>, phrase: String?) {
         val n = next.map { capitalise(it) }
-        bar?.setSlots(listOf(n.getOrNull(1)?.let { Slot(it) }, n.getOrNull(0)?.let { Slot(it, best = true) }, phrase?.let { Slot(capitalise(it), phrase = true) } ?: n.getOrNull(2)?.let { Slot(it) }))
+        val slots = listOf(n.getOrNull(1)?.let { Slot(it) }, n.getOrNull(0)?.let { Slot(it, best = true) }, phrase?.let { Slot(capitalise(it), phrase = true) } ?: n.getOrNull(2)?.let { Slot(it) })
+        bar?.setSlots(slots, extras(n.drop(if (phrase != null) 2 else 3)))
     }
 
     override fun onSlot(slot: Slot) {
         endVoiceText()
         val ic = currentInputConnection ?: return
+        if (!slot.emoji && japaneseOn() && composing.isNotEmpty() && romajiInSync()) {
+            commitJapanese(slot.text)
+            refreshContext(); updateShiftFromCursor(); updateSuggestions()
+            return
+        }
         if (slot.emoji) {
             // The colon and the word typed after it become the emoji.
             ic.beginBatchEdit()
@@ -815,7 +914,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     override fun onSwipe(path: List<SwipePoint>) {
         val eng = engine ?: return
         val kb = keyboard ?: return
-        if (field != Field.TEXT || page != Page.LETTERS) return
+        if (field != Field.TEXT || page != Page.LETTERS || currentLayout().romaji) return
         val centers = kb.letterCenters()
         val keyW = kb.keyWidth()
         val shiftOn = shift != 0
@@ -890,6 +989,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
 
     private fun showPanel(p: Panel) {
         exitEmojiSearch()
+        val previous = panel
         panel = p
         if (p != Panel.GIF) { exitGifSearch(); strip?.removeAllViews(); strip?.visibility = View.GONE }
         if (p != Panel.NONE) { bar?.closeTools(); bar?.setStatus(null) }
@@ -913,6 +1013,27 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
             Panel.NONE -> {}
         }
         if (p == Panel.NONE) updateSuggestions()
+        // Back at the keys from the emoji, the clipboard, the GIFs...: they swing back in.
+        if (p == Panel.NONE && previous != Panel.NONE) turnstile(TURNSTILE_PAGE_MS)
+    }
+
+    /**
+     * The keys swing in like a Windows Phone turnstile: turned away around their left edge, then facing you, while they fade in. Short, so it never
+     * stands between a finger and a key; and not at all where the system has animations switched off. Only if the setting is on (off by default).
+     */
+    private fun turnstile(ms: Long) {
+        if (!prefs.turnstile) return
+        val kb = keyboard ?: return
+        if (android.provider.Settings.Global.getFloat(contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f) return
+        val density = resources.displayMetrics.density
+        kb.animate().cancel()
+        kb.cameraDistance = density * 9000f
+        kb.pivotX = 0f
+        kb.pivotY = (if (kb.height > 0) kb.height else (density * 220f).toInt()) / 2f
+        kb.rotationY = TURNSTILE_ANGLE
+        kb.alpha = 0f
+        kb.animate().rotationY(0f).alpha(1f).setDuration(ms).setInterpolator(android.view.animation.DecelerateInterpolator())
+            .withEndAction { kb.rotationY = 0f; kb.alpha = 1f }.start()
     }
 
     // --- emoji ------------------------------------------------------------------------------------------------------
@@ -1012,7 +1133,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         val text = runCatching { item.coerceToText(this) }.getOrNull()?.toString().orEmpty()
         if (text.isNotBlank() && app.clipboard.addText(text, copied) && panel != Panel.CLIPBOARD) {
             clipBadge = true
-            if (Tool.from(prefs.quickTool) == Tool.CLIPBOARD) bar?.setBadge(true)
+            if (Tool.quickFrom(prefs.quickTool) == Tool.CLIPBOARD) bar?.setBadge(true)
         }
     }
 
@@ -1141,9 +1262,9 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         override fun onListening(on: Boolean) {
             if (!on) endVoiceText()
             bar?.setVoiceActive(on)
-            bar?.setStatus(if (on) getString(R.string.voice_listening) else null)
         }
-        // What is heard is written in the field as it comes, as the text being composed; the bar only says that it listens.
+        override fun onLevel(db: Float) { bar?.setVoiceLevel(db) }
+        // What is heard is written in the field as it comes, as the text being composed; the bar shows that it listens and what it hears.
         override fun onPartial(text: String) {
             val ic = currentInputConnection ?: return
             if (!voiceText) startVoiceText(ic, text)
@@ -1156,7 +1277,6 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
             voiceText = false
             if (shift == 1) setShift(0)
             refreshContext(); updateShiftFromCursor()
-            bar?.setStatus(if (voice.isActive) getString(R.string.voice_listening) else null)
         }
         override fun onNeedPermission() {
             Toast.makeText(this@MetroWinIME, R.string.voice_permission, Toast.LENGTH_LONG).show()

@@ -12,6 +12,8 @@ import java.util.Locale
  * locale=it_IT
  * dict=it                 (optional: the dictionary to use; default is id)
  * apostrophe=break        (join: "don't" is one word; break: "l'albero" is two)
+ * input=romaji            (optional: the letters are rōmaji, written as kana as they are typed; see engine/Romaji.kt)
+ * comma=、 period=。       (optional: what the two keys beside the space bar type)
  * row=q w e r t y u i o p
  * row=a s d f g h j k l
  * row=z x c v b n m
@@ -27,6 +29,10 @@ data class LanguageLayout(
     val rows: List<List<String>>,
     val longPress: Map<String, List<String>>,
     val builtIn: Boolean = true,
+    /** The letters are rōmaji and become kana as they are typed (Japanese). */
+    val romaji: Boolean = false,
+    val comma: String = ",",
+    val period: String = ".",
 ) {
     /** Every letter key of the layout, lower case. */
     val letters: Set<String> get() = rows.flatten().toSet()
@@ -61,6 +67,9 @@ data class LanguageLayout(
                 rows = rows,
                 longPress = long,
                 builtIn = builtIn,
+                romaji = map["input"] == "romaji",
+                comma = map["comma"]?.takeIf { it.isNotBlank() } ?: ",",
+                period = map["period"]?.takeIf { it.isNotBlank() } ?: ".",
             )
         }
     }

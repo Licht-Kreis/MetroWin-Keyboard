@@ -88,7 +88,11 @@ object K {
     const val EMOJI_RECENT = "emoji_recent"
     const val SOUND_FILE = "sound_file_set"
     const val BG_IMAGE_SET = "bg_image_set"
-    const val QUICK_TOOL = "quick_tool"
+    const val QUICK_TOOL = "quick_tool"                 // a tool code, or "none": no quick button on the bar
+    const val MIC_BUTTON = "mic_button"                 // the microphone always at the far left of the bar, as on Windows Phone 10
+    const val VOICE_STOP = "voice_stop"                 // what ends dictation: space_backspace, any (any key), never
+    const val MORE_SUGGESTIONS = "more_suggestions"     // up to ten suggestions: swipe the bar sideways for the ones after the first three
+    const val TURNSTILE = "turnstile"                   // the keyboard swings in like a Windows Phone turnstile
     const val LANGUAGE_KEY = "language_key"
     const val KEY_PREVIEW = "key_preview"
     const val BOTTOM_PADDING = "bottom_padding"
@@ -156,6 +160,10 @@ class Prefs(context: Context) {
         set(v) { putString(K.UPDATE_RELEASE, v) }
     val numberRow get() = b(K.NUMBER_ROW, false)
     val quickTool get() = s(K.QUICK_TOOL, "clipboard")
+    val micButton get() = b(K.MIC_BUTTON, false)
+    val voiceStop get() = s(K.VOICE_STOP, "space_backspace")
+    val moreSuggestions get() = b(K.MORE_SUGGESTIONS, true)
+    val turnstile get() = b(K.TURNSTILE, false)
     val languageKey get() = b(K.LANGUAGE_KEY, true)
     val keyPreview get() = b(K.KEY_PREVIEW, true)
     val bottomPadding get() = i(K.BOTTOM_PADDING, 0)

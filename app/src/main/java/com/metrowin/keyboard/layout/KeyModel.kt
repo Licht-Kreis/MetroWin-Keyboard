@@ -96,7 +96,7 @@ object KeyboardBuilder {
             if (isLast) keys += Key(KeyType.BACKSPACE, weight = 1.5f, special = true)
             rows += keys
         }
-        rows += bottomRow("?123", KeyType.SYMBOLS, multiLanguage, showEmoji, split)
+        rows += bottomRow("?123", KeyType.SYMBOLS, multiLanguage, showEmoji, split, layout.comma, layout.period)
         return KeyboardPage(rows)
     }
 
@@ -149,17 +149,17 @@ object KeyboardBuilder {
         return KeyboardPage(rows, splittable = false)
     }
 
-    private fun bottomRow(toggleLabel: String, toggleType: KeyType, multiLanguage: Boolean, showEmoji: Boolean, split: Boolean = false): List<Key> = buildList {
+    private fun bottomRow(toggleLabel: String, toggleType: KeyType, multiLanguage: Boolean, showEmoji: Boolean, split: Boolean = false, comma: String = ",", period: String = "."): List<Key> = buildList {
         add(Key(toggleType, toggleLabel, 1.5f, special = true))
         if (showEmoji) add(Key(KeyType.EMOJI, "☺", 1f, special = true))
         if (multiLanguage) add(Key(KeyType.LANGUAGE, "", 1f, special = true))
-        add(Key(KeyType.CHAR, ",", 0.8f, popups = withBase(",", symbolPopups[","].orEmpty())))
+        add(Key(KeyType.CHAR, comma, 0.8f, popups = withBase(comma, symbolPopups[comma].orEmpty())))
         // The space bar takes the room of the keys that are not there.
         val space = 4.2f - (if (multiLanguage) 1f else 0f) + (if (showEmoji) 0f else 1f)
         // A split keyboard has half a space bar under each thumb; both halves are the space bar.
         if (split) { add(Key(KeyType.SPACE, "", space / 2f)); add(Key(KeyType.SPACE, SPACE_RIGHT_HALF, space / 2f)) }
         else add(Key(KeyType.SPACE, "", space))
-        add(Key(KeyType.CHAR, ".", 0.8f, popups = withBase(".", symbolPopups["."].orEmpty())))
+        add(Key(KeyType.CHAR, period, 0.8f, popups = withBase(period, symbolPopups[period].orEmpty())))
         add(Key(KeyType.ENTER, "", 1.5f, special = true))
     }
 }

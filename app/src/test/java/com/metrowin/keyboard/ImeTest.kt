@@ -301,4 +301,109 @@ class ImeTest {
         type("per")
         assertTrue(slotTexts().isNotEmpty())
     }
+
+    // --- Japanese: rōmaji becomes kana as it is typed ------------------------------------------------------------------
+
+    private fun useJapanese() {
+        app.prefs.sp.edit().putString(K.LANGUAGES, "ja").putString(K.CURRENT_LANGUAGE, "ja").commit()
+        start()
+    }
+
+    @Test fun japaneseLayoutIsThereAndWritesRomajiAsKana() {
+        val ja = app.layouts.get("ja")!!
+        assertTrue(ja.romaji)
+        assertEquals("、", ja.comma); assertEquals("。", ja.period)
+        assertEquals("日本語", ja.name)
+    }
+
+    @Test fun romajiBecomesKanaAsItIsTyped() {
+        useJapanese()
+        type("konnichiha")
+        assertEquals("こんにちは", text)
+        type("k")
+        assertEquals("こんにちはk", text)
+    }
+
+    @Test fun spaceWritesTheKanaAndNoSpace() {
+        useJapanese()
+        type("nihon ")
+        assertEquals("にほん", text)
+        // And the next word goes on after it.
+        type("go ")
+        assertEquals("にほんご", text)
+    }
+
+    @Test fun enterWritesTheKanaAndNothingElse() {
+        useJapanese()
+        type("nihon")
+        ime.onFunction(Key(KeyType.ENTER), false); idle()
+        assertEquals("にほん", text)
+    }
+
+    @Test fun theBarOffersHiraganaKanjiAndKatakana() {
+        useJapanese()
+        type("nihon")
+        val bar = ime.suggestionBar!!
+        val all = bar.slotsForTest().filterNotNull().map { it.text } + bar.moreForTest().map { it.text }
+        assertEquals(listOf("にほん", "日本", "ニホン"), all.take(3))
+        assertTrue(bar.slotsForTest()[0]!!.best)
+        ime.onSlot(Slot("日本")); idle()
+        assertEquals("日本", text)
+    }
+
+    @Test fun katakanaCanBeChosenToo() {
+        useJapanese()
+        type("kohiー")
+        ime.onSlot(ime.suggestionBar!!.slotsForTest().filterNotNull().first { it.text == "コヒー" }); idle()
+        assertEquals("コヒー", text)
+    }
+
+    @Test fun backspaceTakesBackTheLastThingOnScreen() {
+        useJapanese()
+        type("kak")
+        assertEquals("かk", text)
+        backspace(); assertEquals("か", text)
+        backspace(); assertEquals("", text)
+    }
+
+    @Test fun theIdeographicCommaEndsTheWord() {
+        useJapanese()
+        type("nihon")
+        ime.onText(Key(KeyType.CHAR, "、"), "、"); idle()
+        assertEquals("にほん、", text)
+    }
+
+    @Test fun passwordFieldsStayInLetters() {
+        useJapanese()
+        start(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        type("ka")
+        assertEquals("ka", text)
+    }
+
+    // --- more suggestions in pages ---------------------------------------------------------------------------------------
+
+    @Test fun moreThanThreeSuggestionsWaitInPages() {
+        type("ca")
+        val bar = ime.suggestionBar!!
+        val more = bar.moreForTest()
+        assertTrue("more: $more", more.isNotEmpty())
+        assertTrue(more.size <= 7)
+        // Ten at most in all, and none twice.
+        val all = bar.slotsForTest().filterNotNull() + more
+        assertTrue(all.size <= 10)
+        assertEquals(all.size, all.map { it.text.lowercase() }.toSet().size)
+    }
+
+    @Test fun theSettingTurnsThePagesOff() {
+        app.prefs.putBoolean(K.MORE_SUGGESTIONS, false)
+        start()
+        type("ca")
+        assertTrue(ime.suggestionBar!!.moreForTest().isEmpty())
+    }
+
+    @Test fun theQuickButtonCanBeLeftOut() {
+        app.prefs.putString(K.QUICK_TOOL, "none")
+        start()
+        assertNull(com.metrowin.keyboard.ui.Tool.quickFrom(app.prefs.quickTool))
+    }
 }

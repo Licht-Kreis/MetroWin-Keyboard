@@ -63,7 +63,7 @@ class KeyboardPreview(context: Context, attrs: AttributeSet?) : Preference(conte
         kb.setLanguageName(layout.name)
         bar?.setColors(colors)
         bar?.setSlots(listOf(Slot("ciao"), Slot("MetroWin", best = true), Slot("tastiera")))
-        bar?.setQuickTool(com.metrowin.keyboard.ui.Tool.from(p.quickTool))
+        bar?.setQuickTool(com.metrowin.keyboard.ui.Tool.quickFrom(p.quickTool)); bar?.setMicButton(p.micButton)
         kb.requestLayout()
     }
 }

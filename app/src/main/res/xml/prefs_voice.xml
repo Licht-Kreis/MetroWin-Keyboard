@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
     <Preference android:key="voice_permission" android:title="@string/pref_voice_permission_title" android:summary="@string/pref_voice_permission_summary" />
     <SwitchPreferenceCompat android:key="voice_continuous" android:title="@string/pref_voice_continuous_title" android:summary="@string/pref_voice_continuous_summary" android:defaultValue="true" />
+    <SwitchPreferenceCompat android:key="mic_button" android:title="@string/pref_mic_button_title" android:summary="@string/pref_mic_button_summary" android:defaultValue="false" />
+    <ListPreference android:key="voice_stop" android:title="@string/pref_voice_stop_title" android:entries="@array/voice_stop_names" android:entryValues="@array/voice_stop_values" android:defaultValue="space_backspace" app:useSimpleSummaryProvider="true" />
     <SwitchPreferenceCompat android:key="voice_offline" android:title="@string/pref_voice_offline_title" android:summary="@string/pref_voice_offline_summary" android:defaultValue="false" />
 </PreferenceScreen>

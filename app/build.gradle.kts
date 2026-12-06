@@ -1,12 +1,66 @@
 import java.util.Properties
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
 
+
+// Automatic LightCircle release versioning.
+//
+// Format: YY.MM.DD-lc.N
+// The release number advances when a new release is prepared.
+// Once the current commit is tagged, rebuilding it retains that tag's version.
+
+val today = LocalDate.now().format(DateTimeFormatter.ofPattern("yy.MM.dd"))
+val tagPattern = Regex("""^${Regex.escape(today)}-lc\.(\d+)$""")
+
+val gitRoot = rootProject.projectDir
+
+fun gitOutput(vararg args: String): String? {
+    return try {
+        val process = ProcessBuilder(listOf("git") + args)
+            .directory(gitRoot)
+            .redirectErrorStream(true)
+            .start()
+
+        val output = process.inputStream.bufferedReader().readText().trim()
+        if (process.waitFor() == 0) output else null
+    } catch (_: Exception) {
+        null
+    }
+}
+
+// Find existing releases for today's date.
+val existingReleaseNumbers = gitOutput("tag", "--list", "$today-lc.*")
+    .orEmpty()
+    .lineSequence()
+    .mapNotNull { tag ->
+        tagPattern.matchEntire(tag)?.groupValues?.get(1)?.toIntOrNull()
+    }
+    .toList()
+
+// If HEAD already has today's release tag, retain its version.
+val currentTag = gitOutput("describe", "--tags", "--exact-match", "HEAD")
+    ?.takeIf { tagPattern.matches(it) }
+
+val releaseNumber = currentTag
+    ?.substringAfterLast(".")
+    ?.toInt()
+    ?: ((existingReleaseNumbers.maxOrNull() ?: 0) + 1)
+
+val generatedVersionName = currentTag ?: "$today-lc.$releaseNumber"
+
+// Android versionCode: YYMMDDNN
+val generatedVersionCode = (
+    today.replace(".", "") + releaseNumber.toString().padStart(2, '0')
+).toInt()
+
+
 android {
-    base.archivesName.set("MetroWin-Keyboard-LightCircle-26.12.05-lc.1")
+    base.archivesName.set("MetroWin-Keyboard-LightCircle-$generatedVersionName")
     namespace = "com.metrowin.keyboard"
     compileSdk = 35
     buildToolsVersion = "35.0.0"
@@ -15,8 +69,8 @@ android {
         applicationId = "com.metrowin.keyboard"
         minSdk = 26
         targetSdk = 35
-        versionCode = 26120501
-        versionName = "26.12.05-lc.1"
+        versionCode = generatedVersionCode
+        versionName = generatedVersionName
     }
 
     // The key of the official release comes from keystore.properties in the root of the project (never committed): storeFile,

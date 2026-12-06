@@ -72,7 +72,7 @@ class Polyglot(private val engines: List<LanguageEngine>, private val home: Int 
         }
         val list = ArrayList<String>()
         auto?.let { list += it }
-        for (word in ordered) { val shown = Text.matchCase(typed, word, locale); if (shown != auto && list.size < 6) list += shown }
+        for (word in ordered) { val shown = Text.matchCase(typed, word, locale); if (shown != auto && list.size < Suggester.MAX_CANDIDATES) list += shown }
         return WordSuggestions(typed, list, auto, known, ordered.take(12).map { it to (merged[it] ?: 0.0) }, null, false)
     }
 
