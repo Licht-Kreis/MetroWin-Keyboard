@@ -57,8 +57,8 @@ import com.metrowin.keyboard.ui.TranslatePanel
 import com.metrowin.keyboard.ui.TutorialPanel
 import com.metrowin.keyboard.ui.EmojiPanel
 import com.metrowin.keyboard.ui.EmojiResults
+import com.metrowin.keyboard.engine.JaCandidate
 import com.metrowin.keyboard.engine.JapaneseCandidates
-import com.metrowin.keyboard.engine.JapaneseWords
 import com.metrowin.keyboard.engine.RomajiBuffer
 import com.metrowin.keyboard.ui.GifPanel
 import com.metrowin.keyboard.ui.Icon
@@ -266,6 +266,8 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         updateShiftFromCursor()
         updateSuggestions()
         captureClip(copied = false)
+        // The Japanese dictionary is read in the background as soon as it can be needed.
+        if (currentLayout().romaji && prefs.japaneseConvert) app.ja.start()
         // The keyboard comes up in a text field (not a restart of the same one): it swings in, and the words fade in after it.
         if (!restarting && prefs.turnstile) { turnstile(TURNSTILE_FIRST_MS); bar?.playIntro() }
     }
@@ -596,9 +598,11 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
 
     private fun romajiInSync() = !romaji.isEmpty && romaji.display() == composing.toString()
 
-    private fun japaneseWords(): JapaneseWords = JapaneseWords.load(this)
-
-    private fun japaneseCandidates(): List<String> = JapaneseCandidates.build(romaji, japaneseWords(), MAX_SLOTS)
+    /** What the bar offers for what is being typed, the one that space writes first: converted by the dictionary if it is there and wanted, else as kana. */
+    private fun japaneseCandidates(reading: String, limit: Int): List<JaCandidate> {
+        if (reading.isNotEmpty() && prefs.japaneseConvert) app.ja.convert(reading, limit)?.let { if (it.isNotEmpty()) return it }
+        return JapaneseCandidates.fallback(romaji)
+    }
 
     private fun typeRomaji(ic: android.view.inputmethod.InputConnection, ch: Char) {
         if (composing.isEmpty()) romaji.clear()
@@ -611,18 +615,59 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         updateSuggestions()
     }
 
-    /** Writes [text] in place of the word being composed (no space after: Japanese is written without them). */
-    private fun commitJapanese(text: String) {
-        composing.setLength(0); romaji.clear()
+    /**
+     * Writes [text] in place of the first [span] kana of the word being composed (no space after: Japanese is written without them). A span
+     * that is 0, or that takes everything, writes the whole word; a shorter one leaves the rest of it, and the letters still waiting, to be
+     * converted next. What was chosen is remembered, so that the next time it comes first.
+     */
+    private fun commitJapanese(text: String, span: Int = 0) {
+        val ic = currentInputConnection
+        val reading = romaji.settled()
+        val partial = span in 1 until reading.length || (span == reading.length && span > 0 && romaji.hasPending())
+        if (span > 0 && text != reading.substring(0, minOf(span, reading.length))) app.ja.learn(reading.substring(0, minOf(span, reading.length)), text)
         latest = null; lastCorrection = null; autoSpace = false
-        currentInputConnection?.commitText(text, 1)
+        if (!partial) {
+            composing.setLength(0); romaji.clear()
+            ic?.commitText(text, 1)
+            return
+        }
+        romaji.consume(span)
+        composing.setLength(0); composing.append(romaji.display())
+        ic?.commitText(text, 1)
+        if (composing.isNotEmpty()) ic?.setComposingText(composing, 1)
+    }
+
+    /** The conversion that space (and a punctuation mark) writes: the first the bar offers. */
+    private fun commitBestJapanese() {
+        romaji.settleN()
+        val c = japaneseCandidates(romaji.settled(), 1).firstOrNull()
+        if (c == null) commitJapanese(romaji.hiragana()) else commitJapanese(c.text, c.span)
     }
 
     private fun showJapanese(b: SuggestionBar) {
-        suggestSeq++; latest = null
+        val seq = ++suggestSeq
+        latest = null
         if (composing.isEmpty() || !romajiInSync()) { b.setSlots(listOf(null, null, null)); return }
-        val c = japaneseCandidates()
-        b.setSlots((0 until 3).map { i -> c.getOrNull(i)?.let { Slot(it, best = i == 0) } }, if (prefs.moreSuggestions) c.drop(3).map { Slot(it) } else emptyList())
+        // What is converted is the kana that are final; the letter still waiting for its syllable stays in the field as it is, after what is chosen.
+        val reading = romaji.settled()
+        val show = { list: List<JaCandidate> ->
+            b.setSlots(
+                (0 until 3).map { i -> list.getOrNull(i)?.let { Slot(it.text, best = i == 0, span = it.span) } },
+                if (prefs.moreSuggestions) list.drop(3).map { Slot(it.text, span = it.span) } else emptyList(),
+            )
+        }
+        val ja = app.ja
+        if (!prefs.japaneseConvert || reading.isEmpty()) { show(JapaneseCandidates.fallback(romaji)); return }
+        if (!ja.isReady) {
+            // The dictionary is being unpacked or read (the first time takes a moment): kana now, conversions as soon as it is there.
+            show(JapaneseCandidates.fallback(romaji))
+            ja.start { main.post { updateSuggestions() } }
+            return
+        }
+        worker.execute {
+            val list = ja.convert(reading, MAX_SLOTS) ?: emptyList()
+            main.post { if (seq == suggestSeq) show(list.ifEmpty { JapaneseCandidates.fallback(romaji) }) }
+        }
     }
 
     private fun updateShiftSoon() = main.postDelayed({ updateShiftFromCursor() }, 30)
@@ -634,8 +679,8 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         val ic = currentInputConnection ?: return
         val now = SystemClock.uptimeMillis()
         if (japaneseOn() && composing.isNotEmpty() && romajiInSync()) {
-            // Space writes the first thing the bar offers (the hiragana, or what was typed if it is not Japanese), and no space.
-            commitJapanese(japaneseCandidates().first())
+            // Space writes the first thing the bar offers (the conversion, or the kana if there is none), and no space.
+            commitBestJapanese()
             lastSpaceTime = 0
             refreshContext(); updateSuggestions()
             return
@@ -733,7 +778,8 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     /** Ends the word being typed: applies the automatic correction if wanted, learns it, and commits it. */
     private fun finishWord(autocorrect: Boolean, delimiter: String = "") {
         if (composing.isEmpty()) return
-        if (japaneseOn() && romajiInSync()) { commitJapanese(romaji.hiragana()); return }
+        // A punctuation mark ends the word with its conversion, like space; anything else (another page of keys, the field being left) writes the kana as they are.
+        if (japaneseOn() && romajiInSync()) { if (autocorrect) commitBestJapanese() else commitJapanese(romaji.hiragana()); return }
         val ic = currentInputConnection
         val typed = composing.toString()
         var final = typed
@@ -868,7 +914,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         endVoiceText()
         val ic = currentInputConnection ?: return
         if (!slot.emoji && japaneseOn() && composing.isNotEmpty() && romajiInSync()) {
-            commitJapanese(slot.text)
+            commitJapanese(slot.text, slot.span)
             refreshContext(); updateShiftFromCursor(); updateSuggestions()
             return
         }

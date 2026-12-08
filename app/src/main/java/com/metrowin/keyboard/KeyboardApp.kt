@@ -30,10 +30,14 @@ class KeyboardApp : Application() {
     /** Forget loaded engines (after a dictionary import or a change of the blocked words); they are rebuilt on next use. */
     fun reloadEngines() { engines.values.forEach { it.save() }; engines.clear() }
 
-    fun saveAll() = engines.values.forEach { it.save() }
+    fun saveAll() { engines.values.forEach { it.save() }; ja.flush() }
+
+    /** Japanese conversion: the dictionaries, and what the user chose. */
+    val ja by lazy { com.metrowin.keyboard.engine.JaEngine(this) }
 
     fun clearLearned() {
         engines.values.forEach { it.user.clear() }
+        ja.clearHistory()
         File(filesDir, "user").listFiles()?.forEach { it.delete() }
     }
 

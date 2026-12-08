@@ -27,7 +27,7 @@ object Backup {
     private const val FILES = "files/"
     private const val MAX_TOTAL = 256L shl 20
     // custom_sound is the one sound for every key; the others are the sounds chosen key by key (see feedback/SoundSlot.kt).
-    private val roots = listOf("user", "dictionaries", "layouts", "clipboard", "background.jpg", "custom_sound") + com.metrowin.keyboard.feedback.SoundSlot.entries.map { it.fileName }
+    private val roots = listOf("user", "dictionaries", "jadict", "layouts", "clipboard", "background.jpg", "custom_sound") + com.metrowin.keyboard.feedback.SoundSlot.entries.map { it.fileName }
 
     class Invalid(message: String) : IOException(message)
 

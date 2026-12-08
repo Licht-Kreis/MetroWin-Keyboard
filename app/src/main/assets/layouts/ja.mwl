@@ -1,5 +1,5 @@
 # 日本語 (QWERTY, rōmaji → かな)
-# The letters are typed as rōmaji and written as kana as you go; the bar offers hiragana, katakana and a few common words in kanji.
+# The letters are typed as rōmaji and written as kana as you go; the bar converts them to kanji with the dictionary (docs/JAPANESE.md).
 id=ja
 name=日本語
 locale=ja_JP

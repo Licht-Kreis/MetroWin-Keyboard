@@ -11,3 +11,7 @@ captures/
 .cxx/
 app/build/shots/
 .kotlin/
+
+# The Japanese conversion dictionary is built by tools/ja/fetch_and_build.sh (about 40 MB): it is not kept in the repository
+app/src/main/assets/ja/core.mwj
+build/ja/

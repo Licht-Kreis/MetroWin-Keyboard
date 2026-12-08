@@ -82,6 +82,23 @@ class RomajiBuffer {
 
     fun katakana(): String = Romaji.katakana(hiragana())
 
+    /** The kana that are final (what is waiting for its syllable, "k", is not in it): the reading that is converted. */
+    fun settled(): String = done.joinToString("") { it.kana }
+
+    /** Letters are waiting for the rest of their syllable. */
+    fun hasPending() = pending.isNotEmpty()
+
+    /** A lone n at the end is ん now (it was waiting to see if a vowel followed): the word is being ended. */
+    fun settleN() {
+        if (pending == "n" || pending == "nn") { done += Seg("ん", pending); pending = "" }
+    }
+
+    /** Takes the first [count] kana off the front: they have been written. A syllable is never cut, so a count that ends inside one takes all of it. */
+    fun consume(count: Int) {
+        var left = count
+        while (left > 0 && done.isNotEmpty()) { left -= done.removeAt(0).kana.length }
+    }
+
     fun clear() { done.clear(); pending = "" }
 
     /** [ch] is a lower case letter, or "-" for the long vowel mark. */

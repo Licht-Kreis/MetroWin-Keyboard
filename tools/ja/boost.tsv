@@ -1,0 +1,22 @@
+# reading<TAB>surface<TAB>bonus: taken off the cost of that word (Mozc ranks 機能 above 昨日 for きのう; its own date rewriter fixes that, this does the same)
+きのう	昨日	1800
+きょう	今日	1200
+あした	明日	1200
+あさ	朝	300
+あさって	明後日	1200
+おととい	一昨日	1200
+ことし	今年	1200
+きょねん	去年	1200
+けさ	今朝	1200
+こんばん	今晩	800
+こんや	今夜	800
+まいばん	毎晩	1200
+まいあさ	毎朝	1200
+まいにち	毎日	800
+らいしゅう	来週	1200
+せんしゅう	先週	1200
+こんしゅう	今週	1200
+らいげつ	来月	1200
+せんげつ	先月	1200
+こんげつ	今月	1200
+らいねん	来年	1200

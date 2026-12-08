@@ -35,8 +35,8 @@ enum class Tool(val code: String, val icon: Icon) {
     }
 }
 
-/** One of the three places of the bar. [best] is the word that space will insert; [literal] is exactly what was typed. */
-data class Slot(val text: String, val best: Boolean = false, val literal: Boolean = false, val phrase: Boolean = false, val emoji: Boolean = false)
+/** One of the three places of the bar. [best] is the word that space will insert; [literal] is exactly what was typed; [span] (Japanese) is how many kana of the reading it takes. */
+data class Slot(val text: String, val best: Boolean = false, val literal: Boolean = false, val phrase: Boolean = false, val emoji: Boolean = false, val span: Int = 0)
 
 /**
  * The strip above the keys, laid out like an app bar. On the left the microphone (always, if the setting is on; while dictating it

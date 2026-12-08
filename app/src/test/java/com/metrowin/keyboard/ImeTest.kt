@@ -340,22 +340,84 @@ class ImeTest {
         assertEquals("にほん", text)
     }
 
-    @Test fun theBarOffersHiraganaKanjiAndKatakana() {
-        useJapanese()
-        type("nihon")
-        val bar = ime.suggestionBar!!
-        val all = bar.slotsForTest().filterNotNull().map { it.text } + bar.moreForTest().map { it.text }
-        assertEquals(listOf("にほん", "日本", "ニホン"), all.take(3))
-        assertTrue(bar.slotsForTest()[0]!!.best)
-        ime.onSlot(Slot("日本")); idle()
-        assertEquals("日本", text)
+    /** The tiny dictionary of the tests (tools/ja/test_data), as the main dictionary. */
+    private fun useDictionary() {
+        val bytes = javaClass.classLoader!!.getResourceAsStream("ja/fixture.mwj")!!.readBytes()
+        app.ja.useForTest(com.metrowin.keyboard.engine.JaDictionary(java.nio.ByteBuffer.wrap(bytes)))
     }
 
-    @Test fun katakanaCanBeChosenToo() {
+    private fun bar() = ime.suggestionBar!!
+    private fun first() = bar().slotsForTest().filterNotNull().first()
+
+    @Test fun withoutADictionaryTheBarOffersTheKana() {
         useJapanese()
-        type("kohiー")
-        ime.onSlot(ime.suggestionBar!!.slotsForTest().filterNotNull().first { it.text == "コヒー" }); idle()
-        assertEquals("コヒー", text)
+        type("nihon")
+        assertEquals(listOf("にほん", "ニホン"), bar().slotsForTest().filterNotNull().map { it.text })
+        ime.onSlot(bar().slotsForTest().filterNotNull()[1]); idle()
+        assertEquals("ニホン", text)
+    }
+
+    @Test fun withTheDictionarySpaceWritesTheConversion() {
+        useDictionary(); useJapanese()
+        type("kyouhaiitenkidesune")
+        assertEquals("今日はいい天気ですね", first().text)
+        assertTrue(first().best)
+        type(" ")
+        assertEquals("今日はいい天気ですね", text)
+    }
+
+    @Test fun aPhraseCanBeChosenAndTheRestStaysToBeConverted() {
+        useDictionary(); useJapanese()
+        type("kyouhaiitenkidesune")
+        // The bar offers the first phrase alone; choosing it writes it and leaves the rest of the kana to convert.
+        val phrase = (bar().slotsForTest().filterNotNull() + bar().moreForTest()).first { it.text == "今日は" }
+        assertEquals(4, phrase.span)
+        ime.onSlot(phrase); idle()
+        assertEquals("今日はいいてんきですね", text)
+        assertEquals("いい天気ですね", first().text)
+        type(" ")
+        assertEquals("今日はいい天気ですね", text)
+    }
+
+    @Test fun whatWasChosenComesFirstTheNextTime() {
+        useDictionary(); useJapanese()
+        type("kanji")
+        assertEquals("感じ", first().text)
+        ime.onSlot(bar().slotsForTest().filterNotNull().first { it.text == "漢字" }); idle()
+        assertEquals("漢字", text)
+        type("kanji")
+        assertEquals("漢字", first().text)
+    }
+
+    @Test fun aLetterStillWaitingDoesNotTakeTheConversionsAway() {
+        useDictionary(); useJapanese()
+        type("kyouhak")
+        // はk: the kana that are final are converted, the k waits.
+        assertEquals("今日は", first().text)
+        type(" ")
+        assertEquals("今日はk", text)
+    }
+
+    @Test fun conversionCanBeSwitchedOff() {
+        useDictionary()
+        app.prefs.putBoolean(K.JA_CONVERT, false)
+        useJapanese()
+        type("kyou ")
+        assertEquals("きょう", text)
+    }
+
+    @Test fun punctuationEndsTheWordWithItsConversion() {
+        useDictionary(); useJapanese()
+        type("kyouha")
+        ime.onText(Key(KeyType.CHAR, "。"), "。"); idle()
+        assertEquals("今日は。", text)
+    }
+
+    @Test fun enterWritesTheKanaAsTheyAre() {
+        useDictionary(); useJapanese()
+        type("kyou")
+        ime.onFunction(Key(KeyType.ENTER), false); idle()
+        assertEquals("きょう", text)
     }
 
     @Test fun backspaceTakesBackTheLastThingOnScreen() {

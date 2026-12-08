@@ -89,6 +89,7 @@ object K {
     const val SOUND_FILE = "sound_file_set"
     const val BG_IMAGE_SET = "bg_image_set"
     const val QUICK_TOOL = "quick_tool"                 // a tool code, or "none": no quick button on the bar
+    const val JA_CONVERT = "ja_convert"                 // Japanese: kanji conversion from the dictionary (off: only kana)
     const val MIC_BUTTON = "mic_button"                 // the microphone always at the far left of the bar, as on Windows Phone 10
     const val VOICE_STOP = "voice_stop"                 // what ends dictation: space_backspace, any (any key), never
     const val MORE_SUGGESTIONS = "more_suggestions"     // up to ten suggestions: swipe the bar sideways for the ones after the first three
@@ -160,6 +161,7 @@ class Prefs(context: Context) {
         set(v) { putString(K.UPDATE_RELEASE, v) }
     val numberRow get() = b(K.NUMBER_ROW, false)
     val quickTool get() = s(K.QUICK_TOOL, "clipboard")
+    val japaneseConvert get() = b(K.JA_CONVERT, true)
     val micButton get() = b(K.MIC_BUTTON, false)
     val voiceStop get() = s(K.VOICE_STOP, "space_backspace")
     val moreSuggestions get() = b(K.MORE_SUGGESTIONS, true)

@@ -1,11 +1,9 @@
 package com.metrowin.keyboard
 
 import com.metrowin.keyboard.engine.JapaneseCandidates
-import com.metrowin.keyboard.engine.JapaneseWords
 import com.metrowin.keyboard.engine.RomajiBuffer
 import org.junit.Assert.*
 import org.junit.Test
-import java.io.File
 
 /** Rōmaji to kana and the candidates for it: plain Kotlin, no Android. */
 class RomajiTest {
@@ -55,31 +53,31 @@ class RomajiTest {
         val c = conv("kya"); c.backspace(); assertEquals("", c.display())     // a syllable goes whole
     }
 
-    private val words = JapaneseWords.parse(
-        File("src/main/assets/ja/words.tsv").takeIf { it.exists() }?.readText() ?: File("app/src/main/assets/ja/words.tsv").readText(),
-    )
-
-    @Test fun candidatesAreHiraganaThenKanjiThenKatakana() {
-        assertEquals(listOf("にほん", "日本", "ニホン"), JapaneseCandidates.build(conv("nihon"), words, 10).take(3))
-        assertEquals(listOf("あめ", "雨", "飴", "アメ"), JapaneseCandidates.build(conv("ame"), words, 10).take(4))
-        // The longer words that begin with it come after.
-        assertTrue(JapaneseCandidates.build(conv("nihon"), words, 10).containsAll(listOf("日本語", "日本人")))
+    @Test fun settledKanaLeaveOutTheLetterThatWaits() {
+        assertEquals("きょう", conv("kyou").settled())
+        assertEquals("こ", conv("kok").settled())
+        assertTrue(conv("kok").hasPending()); assertFalse(conv("ko").hasPending())
     }
 
-    @Test fun whatIsNotJapaneseComesFirstAsTyped() {
-        assertEquals("hello", JapaneseCandidates.build(conv("hello"), words, 10).first())
+    @Test fun aLoneNIsFinalWhenTheWordIsEnded() {
+        val b = conv("kon")
+        assertEquals("こ", b.settled())
+        b.settleN()
+        assertEquals("こん", b.settled()); assertFalse(b.hasPending())
     }
 
-    @Test fun neverMoreThanAskedFor() {
-        assertTrue(JapaneseCandidates.build(conv("ka"), words, 3).size <= 3)
+    @Test fun consumingTakesTheFirstKanaOff() {
+        val b = conv("kyouhaii")
+        b.consume(4)
+        assertEquals("いい", b.display()); assertEquals("ii", b.raw().takeLast(2))
+        // A syllable is never cut: きょ is one.
+        val c = conv("kyou"); c.consume(1)
+        assertEquals("う", c.display())
     }
 
-    @Test fun everyReadingInTheListIsHiragana() {
-        val text = (File("src/main/assets/ja/words.tsv").takeIf { it.exists() } ?: File("app/src/main/assets/ja/words.tsv")).readLines()
-        for (line in text.filter { it.isNotBlank() && !it.startsWith("#") }) {
-            val reading = line.substringBefore('\t')
-            assertTrue(reading, reading.all { it in '\u3041'..'\u3096' || it == 'ー' })
-            assertTrue(line, line.substringAfter('\t').isNotBlank())
-        }
+    @Test fun fallbackCandidatesAreKanaAndWhatWasTyped() {
+        assertEquals(listOf("にほん", "ニホン"), JapaneseCandidates.fallback(conv("nihon")).map { it.text })
+        assertEquals("hello", JapaneseCandidates.fallback(conv("hello")).first().text)
+        assertTrue(JapaneseCandidates.fallback(conv("nihon")).all { it.span == 0 })
     }
 }

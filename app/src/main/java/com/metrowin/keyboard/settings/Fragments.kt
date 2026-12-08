@@ -24,6 +24,7 @@ import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceGroupAdapter
 import androidx.preference.PreferenceScreen
+import androidx.preference.SwitchPreferenceCompat
 import androidx.preference.PreferenceViewHolder
 import androidx.recyclerview.widget.RecyclerView
 import com.metrowin.keyboard.ui.Fonts
@@ -500,4 +501,88 @@ class TranslateFragment : BaseFragment(R.xml.prefs_translate, R.string.screen_tr
     }
 
     override fun onDestroyView() { translator.shutdown(); super.onDestroyView() }
+}
+
+/**
+ * Japanese conversion: whether kana become kanji, which dictionaries are used (the main one, and what the user added: SKK dictionaries,
+ * Mozc or Google Japanese Input user dictionaries, packs made with tools/ja/build_dictionary.py), and the conversions the user chose.
+ */
+class JapaneseFragment : BaseFragment(R.xml.prefs_japanese, R.string.screen_japanese) {
+    private val pick = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val ctx = requireContext().applicationContext
+        val engine = app.ja
+        val name = fileName(uri)
+        toast(R.string.ja_importing)
+        background({ runCatching { ctx.contentResolver.openInputStream(uri)!!.use { engine.import(name, it) } }.getOrNull() }) { r ->
+            when {
+                r == null -> toast(R.string.ja_import_failed)
+                r.kind == "core" -> toast(getString(R.string.ja_imported_core, r.words))
+                else -> toast(getString(R.string.ja_imported, r.name, r.words))
+            }
+            refresh()
+        }
+    }
+
+    private fun fileName(uri: Uri): String = runCatching {
+        requireContext().contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+    }.getOrNull() ?: "dictionary"
+
+    override fun setup() {
+        click("ja_add") { pick.launch(arrayOf("*/*")) }
+        click("ja_remove") {
+            val list = app.ja.entries()
+            if (list.isEmpty()) toast(R.string.ja_none) else chooseOne(R.string.ja_remove_title, list.map { it.name }) { i ->
+                val e = list[i]
+                val engine = app.ja
+                AlertDialog.Builder(requireContext()).setMessage(getString(R.string.ja_remove_confirm, e.name))
+                    .setPositiveButton(R.string.ok) { _, _ -> background({ engine.remove(e.id) }) { refresh() } }
+                    .setNegativeButton(R.string.cancel, null).show()
+            }
+        }
+        click("ja_core_reset") {
+            val engine = app.ja
+            AlertDialog.Builder(requireContext()).setMessage(R.string.pref_ja_reset_summary)
+                .setPositiveButton(R.string.ok) { _, _ -> background({ engine.restoreBundled() }) { toast(R.string.ja_reset_done); refresh() } }
+                .setNegativeButton(R.string.cancel, null).show()
+        }
+        click("ja_history_clear") {
+            AlertDialog.Builder(requireContext()).setMessage(R.string.pref_ja_history_summary)
+                .setPositiveButton(R.string.ok) { _, _ -> app.ja.clearHistory(); toast(R.string.cleared) }
+                .setNegativeButton(R.string.cancel, null).show()
+        }
+        refresh()
+    }
+
+    override fun onResume() { super.onResume(); refresh() }
+
+    /** Shows what is loaded and the dictionaries the user added, each with a switch. */
+    private fun refresh() {
+        val ctx = context ?: return
+        val ja = app.ja
+        findPreference<Preference>("ja_status")?.summary = when (ja.state) {
+            com.metrowin.keyboard.engine.JaEngine.State.READY -> getString(if (ja.coreIsImported()) R.string.ja_status_imported else R.string.ja_status_ready, ja.coreWords)
+            com.metrowin.keyboard.engine.JaEngine.State.LOADING -> getString(R.string.ja_status_loading)
+            com.metrowin.keyboard.engine.JaEngine.State.MISSING -> getString(R.string.ja_status_missing)
+            com.metrowin.keyboard.engine.JaEngine.State.IDLE -> getString(R.string.ja_status_idle)
+        }
+        findPreference<Preference>("ja_core_reset")?.isVisible = ja.coreIsImported()
+        val cat = findPreference<PreferenceCategory>("ja_dicts") ?: return
+        cat.removeAll()
+        val list = ja.entries()
+        if (list.isEmpty()) {
+            cat.addPreference(Preference(ctx).apply { key = "ja_none"; title = getString(R.string.ja_none); isSelectable = false; isIconSpaceReserved = false })
+        }
+        for (e in list) {
+            cat.addPreference(SwitchPreferenceCompat(ctx).apply {
+                key = "ja_d_" + e.id
+                title = e.name
+                summary = getString(if (e.kind == "pack") R.string.ja_pack_summary else R.string.ja_text_summary, e.words)
+                isChecked = e.enabled
+                isPersistent = false
+                isIconSpaceReserved = false
+                setOnPreferenceChangeListener { _, v -> val on = v as Boolean; background({ ja.setEnabled(e.id, on) }) {}; true }
+            })
+        }
+    }
 }

@@ -39,6 +39,7 @@ object Home {
         screen("Size", R.string.screen_size, R.string.screen_size_summary),
         screen("Typing", R.string.screen_typing, R.string.screen_typing_summary),
         screen("Suggestions", R.string.screen_suggestions, R.string.screen_suggestions_summary),
+        screen("Japanese", R.string.screen_japanese, R.string.screen_japanese_summary),
         screen("Feedback", R.string.screen_feedback, R.string.screen_feedback_summary),
         screen("Clipboard", R.string.screen_clipboard, R.string.screen_clipboard_summary),
         screen("Translate", R.string.screen_translate, R.string.screen_translate_summary),
