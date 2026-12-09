@@ -106,6 +106,51 @@ object K {
     const val TRANSLATE_TARGET = "translate_target"
     const val PICTURE_ACCENT = "picture_accent"
     const val USE_PICTURE_ACCENT = "use_picture_accent"
+
+    const val DOUBLE_SPACE_CHAR = "double_space_char"
+    const val AUTO_CAPS_MARKS = "auto_caps_marks"
+    const val SNIPPETS = "snippets"
+    const val CUSTOM_EMOTICONS = "custom_emoticons"
+    const val ACTION_ROW = "action_row"
+    const val ONE_HAND = "one_hand"
+    const val ARRANGEMENT = "letter_arrangement"
+    const val BOTTOM_SWAP = "bottom_swap"
+    const val PREVIEW_DIGITS = "key_preview_digits"
+    const val SEPARATE_LAND = "separate_land"
+    const val KEYBOARD_WIDTH_LAND = "keyboard_width_land"
+    const val NUMBER_ROW_LAND = "number_row_land"
+    const val KEY_GAP_LAND = "key_gap_land"
+    const val KEY_TEXT_SCALE = "key_text_scale"
+    const val HIGH_CONTRAST = "high_contrast"
+    const val DARK_FROM = "theme_dark_from"
+    const val DARK_TO = "theme_dark_to"
+    const val TOUCH_MIN_MS = "touch_min_ms"
+    const val HAPTIC_PER_KEY = "haptic_per_key"
+    const val BAR_SIZE = "bar_size"
+    const val INCOGNITO = "incognito"
+    const val CLIP_EXPIRE_H = "clip_expire_hours"
+    const val CLIP_OTP_SECONDS = "clip_otp_seconds"
+    const val VOICE_COMMANDS = "voice_commands"
+    const val VOICE_PUNCT = "voice_punct"
+    const val TRANSLATE_LIVE = "translate_live"
+    const val TRANSLATE_HISTORY = "translate_history"
+    const val TRANSLATE_RECENT = "translate_recent"
+    const val GIF_FAVORITES = "gif_favorites"
+    const val GIF_RECENT = "gif_recent"
+    const val EMOJI_COUNTS = "emoji_counts"
+    const val EMOJI_FAVORITES = "emoji_favorites"
+    const val STATS_ON = "stats_on"
+    const val STATS = "stats_data"
+    const val CONTACTS_SUGGEST = "contacts_suggest"
+    const val BACKUP_AUTO = "backup_auto"
+    const val BACKUP_FOLDER = "backup_folder"
+    const val APP_RULES = "app_rules"
+    const val PROPER_WORDS = "proper_words"
+    const val TYPING_TESTS = "typing_tests"
+    const val CALIB_LAST = "calibration_last"
+    const val CALIB_LIVE_ON = "calibration_live"        // keep calibrating while typing (see calibration/LiveCalibrator.kt)
+    const val CALIB_LIVE = "calibration_live_state"      // what that learned: numbers only, "" = nothing yet
+    const val CALIB_LIVE_LAND = "calibration_live_state_land"
 }
 
 /** Typed access to the settings, with the defaults in one place. */
@@ -146,6 +191,8 @@ class Prefs(context: Context) {
     val splitMode get() = s(K.SPLIT_MODE, "auto")
     val splitGap get() = i(K.SPLIT_GAP, 24).coerceIn(10, 40)
     fun calibBias(land: Boolean) = if (b(K.CALIB_ON, true)) Bias.decode(s(if (land) K.CALIB_BIAS_LAND else K.CALIB_BIAS, "")) else null
+    val calibOn get() = b(K.CALIB_ON, true)
+    val calibLive get() = b(K.CALIB_LIVE_ON, true)
     val calibSigma get() = i(K.CALIB_SIGMA, 40).coerceIn(15, 90) / 100f
     val smartCorrect get() = b(K.SMART_CORRECT, true)
     val emojiKey get() = b(K.EMOJI_KEY, true)
@@ -228,6 +275,52 @@ class Prefs(context: Context) {
     var emojiRecent: List<String>
         get() = sp.getString(K.EMOJI_RECENT, "")!!.split('\u001F').filter { it.isNotEmpty() }
         set(v) { sp.edit().putString(K.EMOJI_RECENT, v.joinToString("\u001F")).apply() }
+
+    val doubleSpaceChar get() = s(K.DOUBLE_SPACE_CHAR, ".")
+    val autoCapsMarks get() = s(K.AUTO_CAPS_MARKS, ".!?")
+    val snippets get() = s(K.SNIPPETS, "")
+    val customEmoticons get() = s(K.CUSTOM_EMOTICONS, "")
+    val actionRow get() = s(K.ACTION_ROW, "auto")
+    var oneHand: String
+        get() = s(K.ONE_HAND, "off")
+        set(v) { putString(K.ONE_HAND, v) }
+    val arrangement get() = s(K.ARRANGEMENT, "native")
+    val bottomSwap get() = b(K.BOTTOM_SWAP, false)
+    val previewDigits get() = b(K.PREVIEW_DIGITS, true)
+    val separateLand get() = b(K.SEPARATE_LAND, false)
+    val keyboardWidthLand get() = i(K.KEYBOARD_WIDTH_LAND, 100)
+    val numberRowLand get() = b(K.NUMBER_ROW_LAND, false)
+    val keyGapLand get() = i(K.KEY_GAP_LAND, 3)
+    val keyTextScale get() = i(K.KEY_TEXT_SCALE, 100)
+    val highContrast get() = b(K.HIGH_CONTRAST, false)
+    val darkFrom get() = i(K.DARK_FROM, 20)
+    val darkTo get() = i(K.DARK_TO, 7)
+    val touchMinMs get() = i(K.TOUCH_MIN_MS, 0)
+    val hapticPerKey get() = b(K.HAPTIC_PER_KEY, true)
+    val barSize get() = s(K.BAR_SIZE, "normal")
+    var incognito: Boolean
+        get() = b(K.INCOGNITO, false)
+        set(v) { putBoolean(K.INCOGNITO, v) }
+    val clipExpireHours get() = s(K.CLIP_EXPIRE_H, "0").toIntOrNull() ?: 0
+    val clipOtpSeconds get() = i(K.CLIP_OTP_SECONDS, 60)
+    val voiceCommands get() = b(K.VOICE_COMMANDS, true)
+    val voicePunct get() = b(K.VOICE_PUNCT, false)
+    val translateLive get() = b(K.TRANSLATE_LIVE, false)
+    val statsOn get() = b(K.STATS_ON, false)
+    val contactsSuggest get() = b(K.CONTACTS_SUGGEST, false)
+    val backupAuto get() = s(K.BACKUP_AUTO, "off")
+    val backupFolder get() = s(K.BACKUP_FOLDER, "")
+    var appRules: String
+        get() = s(K.APP_RULES, "{}")
+        set(v) { putString(K.APP_RULES, v) }
+    var properWords: String
+        get() = s(K.PROPER_WORDS, "")
+        set(v) { putString(K.PROPER_WORDS, v) }
+    var calibLast: Long
+        get() = sp.getLong(K.CALIB_LAST, 0L)
+        set(v) { sp.edit().putLong(K.CALIB_LAST, v).apply() }
+
+    fun string(k: String, d: String = "") = s(k, d)
 
     fun putString(k: String, v: String) = sp.edit().putString(k, v).apply()
     fun putInt(k: String, v: Int) = sp.edit().putInt(k, v).apply()

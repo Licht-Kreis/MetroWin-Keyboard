@@ -45,6 +45,7 @@ class TutorialPanel(context: Context) : LinearLayout(context) {
     }
 
     fun setColors(c: KeyboardColors) {
+        if (colors == c) return
         colors = c
         setBackgroundColor(c.background)
         title.setTextColor(c.text); body.setTextColor(c.text); counter.setTextColor(c.subtle)

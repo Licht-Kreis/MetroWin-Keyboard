@@ -5,6 +5,7 @@
     <Preference android:key="size_try" android:title="@string/pref_try_title" android:summary="@string/pref_try_summary" />
     <Preference android:key="size_calibrate" android:title="@string/pref_calibrate_title" android:summary="@string/pref_calibrate_summary" />
     <SwitchPreferenceCompat android:key="calibration_on" android:title="@string/pref_calibrate_on_title" android:summary="@string/pref_calibrate_on_summary" android:defaultValue="true" />
+    <SwitchPreferenceCompat android:key="calibration_live" android:title="@string/pref_calibrate_live_title" android:summary="@string/pref_calibrate_live_summary" android:defaultValue="true" android:dependency="calibration_on" />
     <Preference android:key="size_calibrate_reset" android:title="@string/pref_calibrate_reset_title" />
     <SeekBarPreference android:key="key_height" android:title="@string/pref_key_height_title" android:defaultValue="100" android:max="140" app:min="60" app:seekBarIncrement="5" app:showSeekBarValue="true" />
     <SeekBarPreference android:key="key_height_land" android:title="@string/pref_key_height_land_title" android:defaultValue="100" android:max="140" app:min="60" app:seekBarIncrement="5" app:showSeekBarValue="true" />
@@ -18,4 +19,15 @@
     <SwitchPreferenceCompat android:key="number_row" android:title="@string/pref_number_row_title" android:summary="@string/pref_number_row_summary" android:defaultValue="false" />
     <SwitchPreferenceCompat android:key="key_hints" android:title="@string/pref_hints_title" android:summary="@string/pref_hints_summary" android:defaultValue="true" />
     <SeekBarPreference android:key="bottom_padding" android:title="@string/pref_bottom_padding_title" android:summary="@string/pref_bottom_padding_summary" android:defaultValue="0" android:max="64" app:min="0" app:seekBarIncrement="2" app:showSeekBarValue="true" />
+    <ListPreference android:key="one_hand" android:title="@string/pref_one_hand_title" android:entries="@array/oh_names" android:entryValues="@array/oh_values" android:defaultValue="off" app:useSimpleSummaryProvider="true" />
+    <ListPreference android:key="letter_arrangement" android:title="@string/pref_arrangement_title" android:summary="@string/pref_arrangement_summary" android:entries="@array/arr_names" android:entryValues="@array/arr_values" android:defaultValue="native" />
+    <SwitchPreferenceCompat android:key="bottom_swap" android:title="@string/pref_bottom_swap_title" android:defaultValue="false" />
+    <SeekBarPreference android:key="key_text_scale" android:title="@string/pref_text_scale_title" android:defaultValue="100" android:max="140" app:min="70" app:seekBarIncrement="5" app:showSeekBarValue="true" />
+    <SeekBarPreference android:key="touch_min_ms" android:title="@string/pref_touch_min_title" android:summary="@string/pref_touch_min_summary" android:defaultValue="0" android:max="200" app:min="0" app:seekBarIncrement="10" app:showSeekBarValue="true" />
+    <SwitchPreferenceCompat android:key="key_preview_digits" android:title="@string/pref_preview_digits_title" android:defaultValue="true" />
+    <ListPreference android:key="bar_size" android:title="@string/pref_bar_size_title" android:summary="@string/pref_bar_size_summary" android:entries="@array/bs_names" android:entryValues="@array/bs_values" android:defaultValue="normal" />
+    <SwitchPreferenceCompat android:key="separate_land" android:title="@string/pref_separate_land_title" android:summary="@string/pref_separate_land_summary" android:defaultValue="false" />
+    <SeekBarPreference android:key="keyboard_width_land" android:title="@string/pref_width_land_title" android:defaultValue="100" android:max="100" app:min="55" app:seekBarIncrement="5" app:showSeekBarValue="true" />
+    <SwitchPreferenceCompat android:key="number_row_land" android:title="@string/pref_number_row_land_title" android:defaultValue="false" />
+    <SeekBarPreference android:key="key_gap_land" android:title="@string/pref_gap_land_title" android:defaultValue="3" android:max="10" app:min="0" app:showSeekBarValue="true" />
 </PreferenceScreen>

@@ -18,10 +18,12 @@ class ImageLoader(private val context: Context) {
     private val io = Executors.newFixedThreadPool(3)
     private val main = Handler(Looper.getMainLooper())
 
-    fun load(url: String, targetPx: Int, done: (Bitmap?) -> Unit) {
+    /** [stale] says the picture is not wanted any more (its cell was reused while it waited): then nothing is fetched. */
+    fun load(url: String, targetPx: Int, stale: () -> Boolean = { false }, done: (Bitmap?) -> Unit) {
         val key = "$url@$targetPx"
         cache.get(key)?.let { done(it); return }
         io.execute {
+            if (stale()) return@execute
             val bmp = runCatching { decode(url, targetPx) }.getOrNull()
             if (bmp != null) cache.put(key, bmp)
             main.post { done(bmp) }

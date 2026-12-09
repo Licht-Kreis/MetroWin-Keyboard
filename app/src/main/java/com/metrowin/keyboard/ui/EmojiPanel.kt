@@ -69,6 +69,11 @@ class EmojiPanel(context: Context) : LinearLayout(context) {
         fun onBackspace()
         fun onBack()
         fun onSearch()
+        /** The star on a held emoji was tapped: add it to the favourites, or take it out. */
+        fun onFavorite(emoji: String) {}
+        fun isFavorite(emoji: String): Boolean = false
+        /** A skin tone was chosen for [base]: the keyboard remembers it. */
+        fun onTone(base: String, chosen: String) {}
     }
 
     /** One cell of the list. [text] null is empty space that ends a row, so that a category starts on a new row. */
@@ -118,6 +123,7 @@ class EmojiPanel(context: Context) : LinearLayout(context) {
     }
 
     fun setColors(c: KeyboardColors) {
+        if (colors == c) return
         colors = c
         setBackgroundColor(c.background)
         back.colors = c; search.colors = c; delete.colors = c
@@ -126,9 +132,9 @@ class EmojiPanel(context: Context) : LinearLayout(context) {
     }
 
     /** Called each time the panel is shown, so recent emoji and the tab list are current. */
-    fun open(recentEmoji: List<String>) {
+    fun open(recentEmoji: List<String>, favorites: List<String> = emptyList(), custom: List<String> = emptyList()) {
         recent = recentEmoji
-        data = EmojiData.categories(recent).filter { it.value.isNotEmpty() }
+        data = EmojiData.categories(context, recent, favorites, custom).filter { it.value.isNotEmpty() }
         if (current !in data || (recent.isNotEmpty() && current == EmojiCategory.SMILEYS)) current = data.keys.first()
         buildItems()
         rebuildTabs()
@@ -175,7 +181,6 @@ class EmojiPanel(context: Context) : LinearLayout(context) {
 
     private fun showTones(anchor: View, emoji: String) {
         val tones = EmojiData.skinTones(emoji)
-        if (tones.isEmpty()) return
         val fillColor = colors?.popup ?: 0xFF333333.toInt()
         val row = LinearLayout(context).apply {
             orientation = HORIZONTAL
@@ -183,10 +188,17 @@ class EmojiPanel(context: Context) : LinearLayout(context) {
             setPadding(dp(6f).toInt(), dp(4f).toInt(), dp(6f).toInt(), dp(4f).toInt())
         }
         val pop = PopupWindow(row, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, false)
+        // The star puts the emoji among the favourites (or takes it out); the tones that follow are remembered for it.
+        val fav = listener?.isFavorite(emoji) == true
+        row.addView(TextView(context).apply {
+            text = if (fav) "★" else "☆"; textSize = 24f; gravity = Gravity.CENTER; setTextColor(colors?.accent ?: 0xFFFFFFFF.toInt())
+            setPadding(dp(8f).toInt(), dp(4f).toInt(), dp(8f).toInt(), dp(4f).toInt())
+            setOnClickListener { listener?.onFavorite(emoji); pop.dismiss() }
+        })
         for (t in tones) {
             row.addView(TextView(context).apply {
                 text = t; textSize = 26f; gravity = Gravity.CENTER; setPadding(dp(8f).toInt(), dp(4f).toInt(), dp(8f).toInt(), dp(4f).toInt())
-                setOnClickListener { listener?.onEmoji(t); pop.dismiss() }
+                setOnClickListener { if (t != emoji) listener?.onTone(emoji, t); listener?.onEmoji(t); pop.dismiss() }
             })
         }
         popup?.dismiss()
@@ -212,9 +224,9 @@ class EmojiPanel(context: Context) : LinearLayout(context) {
             tv.textSize = if (item.cat.big) 26f else 15f
             tv.setTextColor(colors?.text ?: 0xFFFFFFFF.toInt())
             tv.setOnClickListener(if (e == null) null else View.OnClickListener { listener?.onEmoji(e) })
-            tv.setOnLongClickListener(if (e == null || !item.cat.big) null else View.OnLongClickListener { showTones(tv, e); true })
+            tv.setOnLongClickListener(if (e == null) null else View.OnLongClickListener { showTones(tv, e); true })
             tv.isClickable = e != null
-            tv.isLongClickable = e != null && item.cat.big
+            tv.isLongClickable = e != null
         }
     }
 

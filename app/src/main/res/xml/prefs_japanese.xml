@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+    <SwitchPreferenceCompat android:key="ja_convert" android:title="@string/pref_ja_convert_title" android:summary="@string/pref_ja_convert_summary" android:defaultValue="true" />
+    <Preference android:key="ja_status" android:title="@string/pref_ja_status_title" android:selectable="false" />
+    <PreferenceCategory android:key="ja_dicts" android:title="@string/cat_ja_dictionaries" />
+    <Preference android:key="ja_add" android:title="@string/pref_ja_add_title" android:summary="@string/pref_ja_add_summary" />
+    <Preference android:key="ja_remove" android:title="@string/pref_ja_remove_title" />
+    <Preference android:key="ja_core_reset" android:title="@string/pref_ja_reset_title" android:summary="@string/pref_ja_reset_summary" />
+    <Preference android:key="ja_history_clear" android:title="@string/pref_ja_history_title" android:summary="@string/pref_ja_history_summary" />
+</PreferenceScreen>

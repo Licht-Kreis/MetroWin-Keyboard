@@ -240,7 +240,7 @@ class EmojiIndexTest {
 
     @Test fun findsByNameInTheLanguage() {
         assertEquals("🐶", shipped("it").search("cane").first())
-        assertTrue(shipped("it").search("can").containsAll(listOf("🐶", "🐕️")))
+        assertTrue(shipped("it").search("can").containsAll(listOf("🐶", "🐕")))
         assertEquals("🐶", shipped("en").search("dog").first())
         assertTrue(shipped("es").search("perro").contains("🐶"))
         assertTrue(shipped("fr").search("chien").contains("🐶"))

@@ -31,6 +31,8 @@ class Suggester(
     private val locale: Locale,
     private val seed: NextWordSeed = NextWordSeed.EMPTY,
     private val corrector: Corrector? = null,
+    /** How much of the probability among the possible fixes the best one must hold to be applied by itself (the rest is only offered). */
+    private val confidence: Double = CONFIDENCE,
 ) {
     private fun blocked(w: String, o: SuggestOptions) = o.blockOffensive && blocklist.contains(w)
 
@@ -57,13 +59,14 @@ class Suggester(
 
         // Completions from the dictionary, lifted by what the user has typed and by the word that came before.
         for (c in dictionary.complete(lower, 12, skip)) scores[c.word] = c.score
-        if (o.usePersonal) {
-            for ((w, n) in user.complete(lower, 6)) if (!blocked(w, o)) scores[w] = (scores[w] ?: 0.0) + 2.0 + Math.log1p(n.toDouble())
-            if (previous != null) for (w in scores.keys.toList()) {
-                val n = user.followerCount(previous, w)
-                if (n > 0) scores[w] = scores[w]!! + 2.5 + Math.log1p(n.toDouble())
-            }
-        }
+        if (o.usePersonal) for ((w, n) in user.complete(lower, 6)) if (!blocked(w, o)) scores[w] = (scores[w] ?: 0.0) + 2.0 + Math.log1p(n.toDouble())
+        // The words that usually follow the one before and start with these letters join the list even when they are too rare to be
+        // among the first completions: the context may be what makes them the answer.
+        val folded = Text.fold(lower)
+        fun follower(w: String) { if (w != lower && w !in scores && !blocked(w, o) && Text.fold(w).startsWith(folded)) scores[w] = prefixScore(w, lower) }
+        for ((w, _) in seed.after(previous)) follower(w)
+        if (o.usePersonal) for ((w, _) in user.followers(previous ?: NextWordSeed.START, 20)) follower(w)
+        for (w in scores.keys.toList()) scores[w] = scores[w]!! + contextBonus(w, previous, before, o)
 
         // The same word with an apostrophe ("cose" -> "cos'è"): offered even when the typed word is a real one.
         if (cut < 0) for (c in dictionary.withApostrophe(lower)) if (!blocked(c.word, o)) scores[c.word] = maxOf(scores[c.word] ?: 0.0, c.score + 1.0)
@@ -76,13 +79,16 @@ class Suggester(
             if (o.smart && corrector != null) {
                 // Each neighbour is priced by how likely the slip was (the finger, the keyboard map) against how likely the word is
                 // (its frequency, the word before it): the best one is not the nearest by spelling but the likeliest overall.
-                val ranked = dictionary.similar(lower, maxD, 12, skip)
+                // The first letter may have been a tap on a neighbouring key: where the finger says so, those keys' words are looked at too.
+                val alt = touch?.getOrNull(0)?.filter { (k, p) -> p >= 0.05f && k != lower[0] }?.keys ?: corrector.neighbours(lower[0])
+                val ranked = dictionary.similar(lower, maxD, 12, skip, alt)
                     .map { c -> Candidate(c.word, rescore(typed, c, previous, before, after, o, touch, corrector), c.distance) }
                     .sortedByDescending { it.score }
                 for (c in ranked) scores[c.word] = maxOf(scores[c.word] ?: Double.NEGATIVE_INFINITY, c.score)
                 fix = ranked.firstOrNull()
-                // Two readings about as likely as each other: the user is shown both, nothing is changed on their behalf.
-                ambiguous = ranked.size > 1 && ranked[0].score - ranked[1].score < TIE
+                // The readings share the probability by their scores: when the best does not hold enough of it, the user is shown the
+                // candidates and nothing is changed on their behalf.
+                ambiguous = ranked.size > 1 && 1.0 / ranked.sumOf { Math.exp(it.score - ranked[0].score) } < confidence
                 if (cut < 0) split(lower, o)?.let { (pair, s) -> scores[pair] = s }
             } else {
                 val near = dictionary.similar(lower, maxD, 6, skip)
@@ -109,17 +115,33 @@ class Suggester(
     private fun rescore(typed: String, c: Candidate, previous: String?, before: String?, after: String?, o: SuggestOptions, touch: List<Touch?>?, corrector: Corrector): Double {
         var s = Math.log1p(dictionary.frequency(c.word).toDouble()) - corrector.cost(typed, c.word, touch)
         if (c.distance == 0) s += ACCENT_BONUS
-        if (previous != null) {
-            if (o.usePersonal) user.followerCount(previous, c.word).let { if (it > 0) s += 2.5 + Math.log1p(it.toDouble()) }
-            seed.count(previous, c.word).let { if (it > 0) s += 0.8 * Math.log1p(it.toDouble()) }
-            // Two words of habit beat one: "ho una" makes "casa" likelier than "cosa" when the user has written it before.
-            if (o.usePersonal && before != null) user.followerCount("$before $previous", c.word).let { if (it > 0) s += 3.0 + Math.log1p(it.toDouble()) }
-        }
+        s += contextBonus(c.word, previous, before, o)
         // The word that comes after, when the text is edited in the middle: the candidate must also lead to it.
         if (after != null) {
             if (o.usePersonal) user.followerCount(c.word, after).let { if (it > 0) s += 2.0 + Math.log1p(it.toDouble()) }
             seed.count(c.word, after).let { if (it > 0) s += 0.6 * Math.log1p(it.toDouble()) }
         }
+        return s
+    }
+
+    /** The score of a completion as the dictionary gives it, for a word that is not among the first the dictionary offered. */
+    private fun prefixScore(w: String, lower: String) =
+        Math.log1p(dictionary.frequency(w).toDouble()) + (if (w.startsWith(lower)) 0.5 else 0.0) - 0.05 * (w.length - lower.length)
+
+    /**
+     * What the words around add to a word's score, the same for completions and for typo fixes: what is recent, what the user wrote
+     * after the word before (two words of habit beat one: "ho una" makes "casa" likelier than "cosa"), what people write after it in
+     * the shipped text, and whether the ending fits the one before (gender, number). No word before means the start of a sentence.
+     */
+    private fun contextBonus(w: String, previous: String?, before: String?, o: SuggestOptions): Double {
+        var s = 0.0
+        if (o.usePersonal) {
+            s += RECENT * user.recency(w)
+            user.followerCount(previous ?: NextWordSeed.START, w).let { if (it > 0) s += 2.5 + Math.log1p(it.toDouble()) }
+            if (previous != null && before != null) user.followerCount("$before $previous", w).let { if (it > 0) s += 3.0 + Math.log1p(it.toDouble()) }
+        }
+        seed.count(previous, w).let { if (it > 0) s += 0.8 * Math.log1p(it.toDouble()) }
+        if (previous != null) s += CLASS * seed.classBonus(previous, w)
         return s
     }
 
@@ -151,17 +173,30 @@ class Suggester(
 
     fun nextWordsScored(previous: String?, before: String?, limit: Int, o: SuggestOptions): List<Pair<String, Double>> {
         if (!o.nextWord) return emptyList()
-        val out = LinkedHashMap<String, Double>()
-        // What the user has typed comes first, and a habit of three words beats one of two.
-        if (previous != null && o.usePersonal) {
-            if (before != null) for ((w, n) in user.followers("$before $previous", 8)) if (!blocked(w, o)) out[w] = 200.0 + Math.log1p(n.toDouble())
-            for ((w, n) in user.followers(previous, 8)) if (!blocked(w, o)) out.putIfAbsent(w, 100.0 + Math.log1p(n.toDouble()))
-        }
-        // Then what people usually write after that word, a little in favour of words that are common anyway.
-        for ((w, n) in seed.after(previous)) if (!blocked(w, o)) out.putIfAbsent(w, Math.log1p(n.toDouble()) + 0.3 * Math.log1p(dictionary.frequency(w).toDouble()))
+        val ctx = previous ?: NextWordSeed.START
+        val pair = if (o.usePersonal) user.followers(ctx, 8) else emptyList()
+        val triple = if (o.usePersonal && previous != null && before != null) user.followers("$before $previous", 8) else emptyList()
+        val shipped = seed.after(previous)
+        val candidates = LinkedHashSet<String>()
+        for (l in listOf(triple, pair, shipped)) for ((w, _) in l) if (!blocked(w, o)) candidates += w
         // Nothing known: the most common words of the language are a fair guess, so the bar is never empty.
-        if (out.size < limit) for (c in dictionary.top(limit * 2) { blocked(it, o) }) out.putIfAbsent(c.word, c.score * 0.1)
-        return out.entries.sortedByDescending { it.value }.map { it.key to it.value }.take(limit)
+        if (candidates.size < limit) for (c in dictionary.top(limit * 2) { blocked(it, o) }) candidates += c.word
+
+        // Each word's probability is built up from the plain frequency of the word, through what people write after the word before
+        // (the shipped text), to what this user wrote after it, to what they wrote after the two words before. Every step trusts its
+        // counts as much as it has seen (Witten-Bell: n / (n + kinds)), so one habit seen once beats the crowd a little, ten times a lot.
+        val (nSeed, kSeed) = seed.stats(previous)
+        val (nPair, kPair) = if (pair.isEmpty()) 0 to 0 else user.followerStats(ctx)
+        val tripleKey = "$before $previous"
+        val (nTriple, kTriple) = if (triple.isEmpty()) 0 to 0 else user.followerStats(tripleKey)
+        val all = (dictionary.totalFrequency + dictionary.size).toDouble().coerceAtLeast(1.0)
+        return candidates.map { w ->
+            var p = (dictionary.frequency(w) + 1.0) / all
+            if (nSeed > 0) { val l = nSeed.toDouble() / (nSeed + kSeed); p = l * seed.count(previous, w) / nSeed + (1 - l) * p }
+            if (nPair > 0) { val l = nPair.toDouble() / (nPair + kPair); p = l * user.followerCount(ctx, w) / nPair + (1 - l) * p }
+            if (nTriple > 0) { val l = nTriple.toDouble() / (nTriple + kTriple); p = l * user.followerCount(tripleKey, w) / nTriple + (1 - l) * p }
+            w to Math.log(p)
+        }.sortedByDescending { it.second }.take(limit)
     }
 
     /** A short phrase (2 or 3 words) that continues from [previous], built from the user's own habits, or null. */
@@ -182,7 +217,9 @@ class Suggester(
     internal companion object {
         /** The most words offered for one typed word: the bar shows three and the finger slides the rest in (ten with the typed word itself). */
         const val MAX_CANDIDATES = 9
-        const val TIE = 0.7             // closer than this and two corrections are too alike to pick one for the user
+        const val CONFIDENCE = 0.8      // a fix must hold this share of the probability among the fixes to be applied without asking
+        const val RECENT = 0.8          // a word typed a moment ago is likelier to be typed again (names, the topic of the talk)
+        const val CLASS = 0.5           // weight of the "does the ending fit the word before" signal
         const val ACCENT_BONUS = 4.0    // the same word with its accents is nearly always what was meant
     }
 }

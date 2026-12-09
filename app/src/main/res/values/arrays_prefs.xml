@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="ds_names"><item>@string/ds_period</item><item>@string/ds_comma</item><item>@string/ds_colon</item></string-array>
+    <string-array name="ds_values"><item>.</item><item>,</item><item>:</item></string-array>
+    <string-array name="ar_names"><item>@string/ar_auto</item><item>@string/ar_on</item><item>@string/ar_off</item></string-array>
+    <string-array name="ar_values"><item>auto</item><item>on</item><item>off</item></string-array>
+    <string-array name="oh_names"><item>@string/oh_off</item><item>@string/oh_left</item><item>@string/oh_right</item></string-array>
+    <string-array name="oh_values"><item>off</item><item>left</item><item>right</item></string-array>
+    <string-array name="arr_names"><item>@string/arr_native</item><item>QWERTY</item><item>QWERTZ</item><item>AZERTY</item><item>Dvorak</item><item>Colemak</item></string-array>
+    <string-array name="arr_values"><item>native</item><item>qwerty</item><item>qwertz</item><item>azerty</item><item>dvorak</item><item>colemak</item></string-array>
+    <string-array name="bs_names"><item>@string/bs_small</item><item>@string/bs_normal</item><item>@string/bs_large</item></string-array>
+    <string-array name="bs_values"><item>small</item><item>normal</item><item>large</item></string-array>
+    <string-array name="ce_names"><item>@string/ce_never</item><item>@string/ce_hour</item><item>@string/ce_day</item><item>@string/ce_week</item></string-array>
+    <string-array name="ce_values"><item>0</item><item>1</item><item>24</item><item>168</item></string-array>
+    <string-array name="auto_names"><item>@string/ce_never</item><item>@string/auto_daily</item><item>@string/auto_weekly</item></string-array>
+    <string-array name="auto_values"><item>off</item><item>daily</item><item>weekly</item></string-array>
+</resources>

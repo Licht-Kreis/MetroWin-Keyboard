@@ -46,7 +46,7 @@ object KeyboardTheme {
      */
     fun resolve(context: Context, p: Prefs, systemDark: Boolean, adaptive: Int?, pictureAccent: Int = 0): KeyboardColors {
         val style = ThemeStyle.from(p.themeStyle)
-        var dark = when (p.themeMode) { "dark" -> true; "light" -> false; else -> systemDark }
+        var dark = when (p.themeMode) { "dark" -> true; "light" -> false; "schedule" -> inDarkHours(p.darkFrom, p.darkTo); else -> systemDark }
         val system = if (style == ThemeStyle.DROID && p.dynamicColor && p.customAccent == 0 && pictureAccent == 0) SystemTones.read(context) else null
 
         val accent = when {
@@ -73,7 +73,7 @@ object KeyboardTheme {
         val text = ColorMath.onColor(bg)
         val subtle = ColorMath.withAlpha(text, 0xB0)
         val onAccent = ColorMath.onColor(accent)
-        return when (style) {
+        return highContrast(p.highContrast, when (style) {
             ThemeStyle.CLASSIC -> KeyboardColors(
                 style, dark, bg, ColorMath.mix(bg, text, 0.04f),
                 key = ColorMath.mix(bg, text, if (dark) 0.14f else 0.0f).let { if (dark) it else 0xFFF2F2F2.toInt() },
@@ -96,7 +96,22 @@ object KeyboardTheme {
                     text, subtle, accent, onAccent, 0, ColorMath.mix(bg, text, 0.16f), cornerDp = 16f, strokeDp = 0f, translucent = false,
                 )
             }
-        }
+        })
+    }
+
+    /** Whether the clock is in the hours the user wants the dark look: from [from] to [to], over midnight when [from] is the later hour. */
+    fun inDarkHours(from: Int, to: Int, hour: Int = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)): Boolean =
+        if (from <= to) hour in from until to else hour >= from || hour < to
+
+    /** Pure black and white, strong outline: for people who need every key to stand out. */
+    private fun highContrast(on: Boolean, c: KeyboardColors): KeyboardColors {
+        if (!on) return c
+        val ink = if (c.dark) 0xFFFFFFFF.toInt() else 0xFF000000.toInt()
+        val paper = if (c.dark) 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
+        return c.copy(
+            background = paper, bar = paper, key = if (c.dark) 0xFF1A1A1A.toInt() else 0xFFF0F0F0.toInt(), special = if (c.dark) 0xFF333333.toInt() else 0xFFD8D8D8.toInt(),
+            text = ink, subtle = ink, stroke = ink, strokeDp = 1.5f, popup = if (c.dark) 0xFF222222.toInt() else 0xFFEEEEEE.toInt(),
+        )
     }
 
     fun isSystemDark(context: Context) =

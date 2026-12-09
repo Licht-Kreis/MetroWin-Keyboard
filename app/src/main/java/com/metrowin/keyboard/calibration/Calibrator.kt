@@ -226,7 +226,7 @@ class Calibrator(sentences: List<String>) {
             return Metrics(height, gap, width)
         }
 
-        private fun gauss(a: Array<DoubleArray>, b: DoubleArray, n: Int): DoubleArray {
+        internal fun gauss(a: Array<DoubleArray>, b: DoubleArray, n: Int): DoubleArray {
             val m = Array(n) { i -> DoubleArray(n + 1) { j -> if (j < n) a[i][j] else b[i] } }
             for (c in 0 until n) {
                 val p = (c until n).maxByOrNull { abs(m[it][c]) }!!

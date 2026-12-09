@@ -40,6 +40,34 @@ object Providers {
     /** How much text one request carries; long texts are cut at sentence ends and sent in pieces. */
     fun chunkSize(p: Provider) = when (p) { Provider.MYMEMORY -> 450; Provider.GOOGLE -> 1200; else -> 4000 }
 
+    /** The most text a single translation takes (what the field or the clipboard can hold anyway): the rest is left out, never sent. */
+    const val MAX_CHARS = 20_000
+
+    /** How much of a long text the panel lays out: the whole of it is kept for copy and paste, but a text view never gets more than this. */
+    const val PREVIEW = 3_000
+
+    fun preview(text: String): String = if (text.length <= PREVIEW) text else text.take(PREVIEW).trimEnd() + "…"
+
+    /**
+     * Whether a piece must be cut in two before it is sent. The services that take the text in the address (and MyMemory, which takes
+     * 500 bytes) refuse a piece of letters that need many bytes each (Cyrillic, Chinese, Arabic): 1,200 of them are 10,000 characters of address.
+     */
+    fun tooBig(p: Provider, piece: String, req: HttpRequest): Boolean = when {
+        piece.length < 2 -> false
+        p == Provider.MYMEMORY -> piece.toByteArray().size > 480 || req.url.length > 6000
+        req.method == "GET" -> req.url.length > 6000
+        else -> false
+    }
+
+    /** [piece] in two, cut at a space or line end near the middle when there is one. */
+    fun halve(piece: String): Pair<String, String> {
+        val mid = piece.length / 2
+        var cut = (mid downTo 1).firstOrNull { piece[it].isWhitespace() } ?: -1
+        if (cut < piece.length / 4) cut = mid
+        cut = (cut + 1).coerceIn(1, piece.length - 1)
+        return piece.substring(0, cut) to piece.substring(cut)
+    }
+
     fun request(p: Provider, text: String, source: String, target: String, key: String, libreUrl: String): HttpRequest = when (p) {
         // The web endpoint Google's own translate page uses. It needs no key but is not an official API: it can change or limit use.
         Provider.GOOGLE -> HttpRequest("GET", "https://translate.googleapis.com/translate_a/single?client=gtx&sl=${enc(source)}&tl=${enc(target)}&dt=t&q=${enc(text)}")

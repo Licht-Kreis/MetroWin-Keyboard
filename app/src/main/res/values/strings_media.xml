@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="voice_paused">⏸ Paused. Tap the microphone to go on.</string>
+    <string name="gif_favorites">Favourites</string>
+    <string name="gif_recents">Recent</string>
+    <string name="gif_no_favorites">No favourites yet. Hold a GIF to add it.</string>
+    <string name="gif_no_recents">No GIFs sent yet.</string>
+</resources>

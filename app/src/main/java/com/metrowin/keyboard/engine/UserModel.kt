@@ -9,9 +9,14 @@ import java.io.Writer
  * model grows past its limits. One model per language.
  */
 class UserModel(private val maxWords: Int = 20_000, private val maxPairs: Int = 60_000) {
-    private companion object { const val MAX_REJECTED = 2_000 }
+    private companion object {
+        const val MAX_REJECTED = 2_000
+        const val RECENT_WINDOW = 300     // a word typed within the last 300 learned words counts as "recent", the newer the more
+    }
 
-    private val unigrams = HashMap<String, Int>()
+    private val unigrams = java.util.TreeMap<String, Int>()      // sorted, so "what starts with" is a range, not a scan
+    private val seenAt = HashMap<String, Long>()                // when each word was last typed (not saved: it is about this stretch of writing)
+    private var tick = 0L
     private val bigrams = HashMap<String, HashMap<String, Int>>()
     private var pairCount = 0
     private val rejected = LinkedHashSet<String>()      // "typed<TAB>correction" pairs the user undid
@@ -29,6 +34,9 @@ class UserModel(private val maxWords: Int = 20_000, private val maxPairs: Int = 
         }
     }
 
+    /** Forgets every correction of [typed] that was undone, so the word can be corrected again (or kept, once added). */
+    @Synchronized fun clearRejected(typed: String) { if (rejected.removeAll { it.startsWith(typed + "	") }) dirty = true }
+
     @Synchronized fun isRejected(typed: String, fix: String) = rejected.contains("$typed\t$fix")
 
     @Synchronized fun learn(previous: String?, word: String) = learn(null, previous, word)
@@ -37,6 +45,8 @@ class UserModel(private val maxWords: Int = 20_000, private val maxPairs: Int = 
     @Synchronized fun learn(before: String?, previous: String?, word: String) {
         if (word.isEmpty()) return
         unigrams[word] = (unigrams[word] ?: 0) + 1
+        seenAt[word] = ++tick
+        if (seenAt.size > 2 * RECENT_WINDOW) seenAt.values.removeAll { tick - it > RECENT_WINDOW }
         if (!previous.isNullOrEmpty()) {
             addPair(previous, word)
             if (!before.isNullOrEmpty()) addPair("$before $previous", word)
@@ -58,19 +68,41 @@ class UserModel(private val maxWords: Int = 20_000, private val maxPairs: Int = 
 
     @Synchronized fun followerCount(previous: String, word: String) = bigrams[previous]?.get(word) ?: 0
 
+    /** How many times anything followed [previous] and how many different words did: what turns a count into a probability. */
+    @Synchronized fun followerStats(previous: String): Pair<Int, Int> =
+        bigrams[previous]?.let { m -> m.values.sum() to m.size } ?: (0 to 0)
+
+    /** 1 for a word just typed, falling to 0 over the last [RECENT_WINDOW] words learned; 0 for one not typed lately. */
+    @Synchronized fun recency(word: String): Double =
+        seenAt[word]?.let { (1.0 - (tick - it).toDouble() / RECENT_WINDOW).coerceAtLeast(0.0) } ?: 0.0
+
     /** Learned words that start with [prefix], most used first. */
-    @Synchronized fun complete(prefix: String, limit: Int): List<Pair<String, Int>> =
-        unigrams.entries.filter { it.key.startsWith(prefix) && it.key != prefix }.sortedByDescending { it.value }.take(limit).map { it.key to it.value }
+    @Synchronized fun complete(prefix: String, limit: Int): List<Pair<String, Int>> {
+        val out = ArrayList<Pair<String, Int>>(limit + 1)
+        for ((w, n) in unigrams.subMap(prefix, false, prefix + Character.MAX_VALUE, true)) {
+            if (out.size == limit && n <= out.last().second) continue
+            var pos = out.size
+            while (pos > 0 && out[pos - 1].second < n) pos--
+            out.add(pos, w to n)
+            if (out.size > limit) out.removeAt(out.size - 1)
+        }
+        return out
+    }
+
+    /** The learned words that contain [filter] (all when empty), most used first, with how many times each was typed. */
+    @Synchronized fun words(filter: String, limit: Int): List<Pair<String, Int>> =
+        unigrams.entries.filter { filter.isEmpty() || it.key.contains(filter) }.sortedByDescending { it.value }.take(limit).map { it.key to it.value }
 
     /** Forgets one word (the user rejected it). */
     @Synchronized fun forget(word: String) {
+        seenAt.remove(word)
         if (unigrams.remove(word) != null) dirty = true
         bigrams.remove(word)?.let { pairCount -= it.size }
         for (m in bigrams.values) if (m.remove(word) != null) pairCount--
     }
 
     @Synchronized fun clear() {
-        unigrams.clear(); bigrams.clear(); pairCount = 0; rejected.clear(); dirty = true
+        unigrams.clear(); bigrams.clear(); pairCount = 0; rejected.clear(); seenAt.clear(); dirty = true
     }
 
     @Synchronized fun isEmpty() = unigrams.isEmpty()
@@ -101,7 +133,7 @@ class UserModel(private val maxWords: Int = 20_000, private val maxPairs: Int = 
     }
 
     @Synchronized fun read(reader: BufferedReader) {
-        unigrams.clear(); bigrams.clear(); pairCount = 0; rejected.clear()
+        unigrams.clear(); bigrams.clear(); pairCount = 0; rejected.clear(); seenAt.clear()
         reader.forEachLine { line ->
             val f = line.split('\t')
             when {
@@ -114,7 +146,7 @@ class UserModel(private val maxWords: Int = 20_000, private val maxPairs: Int = 
     }
 }
 
-/** Words the keyboard never suggests, never corrects to and never learns: a list per language plus the user's own. */
+/** (hello)Words the keyboard never suggests, never corrects to and never learns: a list per language plus the user's own. */
 class Blocklist {
     private val words = HashSet<String>()
 

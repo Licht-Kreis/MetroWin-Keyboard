@@ -6,4 +6,6 @@
     <SwitchPreferenceCompat android:key="mic_button" android:title="@string/pref_mic_button_title" android:summary="@string/pref_mic_button_summary" android:defaultValue="false" />
     <ListPreference android:key="voice_stop" android:title="@string/pref_voice_stop_title" android:entries="@array/voice_stop_names" android:entryValues="@array/voice_stop_values" android:defaultValue="space_backspace" app:useSimpleSummaryProvider="true" />
     <SwitchPreferenceCompat android:key="voice_offline" android:title="@string/pref_voice_offline_title" android:summary="@string/pref_voice_offline_summary" android:defaultValue="false" />
+    <SwitchPreferenceCompat android:key="voice_commands" android:title="@string/pref_voice_commands_title" android:summary="@string/pref_voice_commands_summary" android:defaultValue="true" />
+    <SwitchPreferenceCompat android:key="voice_punct" android:title="@string/pref_voice_punct_title" android:summary="@string/pref_voice_punct_summary" android:defaultValue="false" />
 </PreferenceScreen>

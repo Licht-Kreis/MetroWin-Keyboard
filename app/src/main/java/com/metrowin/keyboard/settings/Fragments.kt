@@ -79,6 +79,8 @@ abstract class BaseFragment(private val xml: Int, private val title: Int) : Pref
     override fun onViewCreated(view: android.view.View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         setDivider(null)
+        // Opened from the search of the settings: scroll to the setting that was found.
+        arguments?.getString("scroll_to")?.let { k -> view.post { scrollToPreference(k) } }
     }
 
     abstract fun setup()
@@ -108,10 +110,19 @@ abstract class BaseFragment(private val xml: Int, private val title: Int) : Pref
 
 /** A full backup of the app in one file, and its restore. */
 class BackupFragment : BaseFragment(R.xml.prefs_backup, R.string.screen_backup) {
+    private var chosen: Set<String> = com.metrowin.keyboard.backup.Backup.PARTS.keys
+    private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        requireContext().contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        app.prefs.putString(K.BACKUP_FOLDER, uri.toString())
+        com.metrowin.keyboard.backup.AutoBackup.sync(requireContext().applicationContext)
+        toast(R.string.backup_folder_set)
+    }
+
     private val create = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri == null) return@registerForActivityResult
         val ctx = requireContext().applicationContext
-        background({ runCatching { ctx.contentResolver.openOutputStream(uri)!!.use { com.metrowin.keyboard.backup.Backup.write(ctx, it) } }.isSuccess }) { ok ->
+        background({ runCatching { ctx.contentResolver.openOutputStream(uri)!!.use { com.metrowin.keyboard.backup.Backup.write(ctx, it, chosen) } }.isSuccess }) { ok ->
             toast(if (ok) R.string.backup_done else R.string.backup_failed)
         }
     }
@@ -135,6 +146,22 @@ class BackupFragment : BaseFragment(R.xml.prefs_backup, R.string.screen_backup) 
     override fun setup() {
         click("backup_create") { create.launch("metrowin-keyboard-backup-" + java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date()) + ".zip") }
         click("backup_restore") { pick.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) }
+        click("backup_folder_pick") { pickFolder.launch(null) }
+        findPreference<androidx.preference.ListPreference>("backup_auto")?.setOnPreferenceChangeListener { _, _ ->
+            // The new value is saved when this returns; the schedule is made right after.
+            android.os.Handler(requireContext().mainLooper).post { com.metrowin.keyboard.backup.AutoBackup.sync(requireContext().applicationContext) }
+            true
+        }
+        // Back up only some of what the app keeps: the choice is kept for the next "create a backup".
+        click("backup_parts") {
+            val keys = com.metrowin.keyboard.backup.Backup.PARTS.keys.toList()
+            val labels = listOf(R.string.backup_part_settings, R.string.backup_part_words, R.string.backup_part_library, R.string.backup_part_clipboard, R.string.backup_part_media).map { getString(it) }
+            val on = BooleanArray(keys.size) { keys[it] in chosen }
+            AlertDialog.Builder(requireContext()).setTitle(R.string.backup_parts_title)
+                .setMultiChoiceItems(labels.toTypedArray(), on) { _, i, v -> on[i] = v }
+                .setPositiveButton(android.R.string.ok) { _, _ -> chosen = keys.filterIndexed { i, _ -> on[i] }.toSet().ifEmpty { keys.toSet() } }
+                .setNegativeButton(R.string.cancel, null).show()
+        }
     }
 }
 
@@ -278,7 +305,7 @@ class SizeFragment : BaseFragment(R.xml.prefs_size, R.string.screen_size) {
         click("size_try") { startActivity(Intent(requireContext(), TestActivity::class.java)) }
         click("size_calibrate") { startActivity(Intent(requireContext(), CalibrationActivity::class.java)) }
         click("size_calibrate_reset") {
-            app.prefs.sp.edit().remove(K.CALIB_BIAS).remove(K.CALIB_BIAS_LAND).remove(K.CALIB_SIGMA).apply(); toast(R.string.calib_reset_done)
+            app.prefs.sp.edit().remove(K.CALIB_BIAS).remove(K.CALIB_BIAS_LAND).remove(K.CALIB_SIGMA).remove(K.CALIB_LIVE).remove(K.CALIB_LIVE_LAND).apply(); toast(R.string.calib_reset_done)
         }
     }
     override fun onStart() { super.onStart(); app.prefs.sp.registerOnSharedPreferenceChangeListener(listener) }
@@ -288,6 +315,7 @@ class SizeFragment : BaseFragment(R.xml.prefs_size, R.string.screen_size) {
 class TypingFragment : BaseFragment(R.xml.prefs_typing, R.string.screen_typing) { override fun setup() {} }
 
 class SuggestionsFragment : BaseFragment(R.xml.prefs_suggestions, R.string.screen_suggestions) {
+    private val contactsAsk = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
     private val export = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri == null) return@registerForActivityResult
         val ctx = requireContext().applicationContext
@@ -304,6 +332,10 @@ class SuggestionsFragment : BaseFragment(R.xml.prefs_suggestions, R.string.scree
     }
 
     override fun setup() {
+        findPreference<Preference>("contacts_suggest")?.setOnPreferenceChangeListener { _, v ->
+            if (v == true && ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) contactsAsk.launch(Manifest.permission.READ_CONTACTS)
+            true
+        }
         click("export_learned") { export.launch("metrowin-keyboard-learned.txt") }
         click("clear_learned") {
             AlertDialog.Builder(requireContext()).setMessage(R.string.clear_learned_confirm)
@@ -468,6 +500,7 @@ class TranslateFragment : BaseFragment(R.xml.prefs_translate, R.string.screen_tr
         }
         findPreference<Preference>("translate_key")?.setOnPreferenceChangeListener { _, _ -> view?.post { checkUsage() }; true }
         click("translate_usage") { checkUsage() }
+        click("translate_history_clear") { app.prefs.putString(K.TRANSLATE_HISTORY, "[]"); app.prefs.putString(K.TRANSLATE_RECENT, ""); toast(R.string.cleared) }
         showFor(app.prefs.translateProvider)
     }
 

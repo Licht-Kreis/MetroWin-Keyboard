@@ -46,6 +46,10 @@ object Home {
         screen("Gif", R.string.screen_gif, R.string.screen_gif_summary),
         screen("Voice", R.string.screen_voice, R.string.screen_voice_summary),
         screen("Launcher", R.string.screen_launcher, R.string.screen_launcher_summary),
+        screen("Profiles", R.string.screen_profiles, R.string.screen_profiles_summary),
+        screen("Apps", R.string.screen_apps, R.string.screen_apps_summary),
+        screen("Words", R.string.screen_words, R.string.screen_words_summary),
+        screen("Stats", R.string.screen_stats, R.string.screen_stats_summary),
         screen("Backup", R.string.screen_backup, R.string.screen_backup_summary),
         screen("Update", R.string.screen_update, R.string.screen_update_summary),
     )
@@ -88,6 +92,7 @@ class HomeFragment : Fragment() {
     }.scroll
 
     private fun settingsPage(c: Context): View = page(c).apply {
+        addRow(row(c, R.string.screen_search, R.string.search_hint) { open("com.metrowin.keyboard.settings.SearchFragment") })
         for (screen in Home.settings) addRow(row(c, screen.title, screen.summary) { open(screen.fragment) })
     }.scroll
 

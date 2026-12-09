@@ -82,7 +82,36 @@ class ShotTest {
         val c = KeyboardTheme.resolve(app, app.prefs, true, null)
         val tut = TutorialPanel(app).also { it.setColors(c); it.open(Tutorial.startIndex(1)) }
         render(tut, 1080, 760, File(out, "panel-tutorial.png"))
-        val tr = TranslatePanel(app, Translator(app.prefs), app.prefs).also { it.setColors(c) }
+        val tr = TranslatePanel(app, Translator(app.prefs), app.prefs).also {
+            it.setColors(c)
+            it.listener = object : TranslatePanel.Listener {
+                override fun onBack() {}
+                override fun readField() = "Ciao, come stai? Domani vengo a trovarti, porto il dolce." to false
+                override fun readClipboard(): String? = null
+                override fun replace(text: String, wasSelection: Boolean) {}
+                override fun insert(text: String) {}
+                override fun copy(text: String) {}
+                override fun openSettings() {}
+            }
+            it.open()
+        }
         render(tr, 1080, 760, File(out, "panel-translate.png"))
+        val ed = com.metrowin.keyboard.ui.EditPanel(app).also {
+            it.setColors(c)
+            it.listener = object : com.metrowin.keyboard.ui.EditPanel.Listener {
+                override fun onBack() {}
+                override fun onAction(id: String) {}
+                override fun stateOf(id: String): Boolean? = if (id == "ctrl") true else null
+                override fun labelOf(id: String): String? = null
+            }
+            it.open()
+        }
+        render(ed, 1080, 760, File(out, "panel-edit.png"))
+        app.clipboard.clear(true)
+        app.clipboard.addText("https://example.org/menu")
+        app.clipboard.addText("483920", lifetimeMs = 60_000)
+        app.clipboard.addText("Ci vediamo domani alle otto davanti al cinema, porta anche Marco.")
+        val clip = com.metrowin.keyboard.ui.ClipboardPanel(app, app.clipboard, com.metrowin.keyboard.ui.ImageLoader(app)).also { it.setColors(c); it.refresh() }
+        render(clip, 1080, 760, File(out, "panel-clipboard.png"))
     }
 }

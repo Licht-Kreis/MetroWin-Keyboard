@@ -26,8 +26,18 @@ object Backup {
     private const val JSON = "backup.json"
     private const val FILES = "files/"
     private const val MAX_TOTAL = 256L shl 20
-    // custom_sound is the one sound for every key; the others are the sounds chosen key by key (see feedback/SoundSlot.kt).
-    private val roots = listOf("user", "dictionaries", "jadict", "layouts", "clipboard", "background.jpg", "custom_sound") + com.metrowin.keyboard.feedback.SoundSlot.entries.map { it.fileName }
+
+    /** What a backup can hold, so that one can be made of a part only (and restored without touching the rest). */
+    val PARTS = linkedMapOf(
+        // jadict holds the Japanese dictionaries the user imported.
+        "settings" to emptyList<String>(), "words" to listOf("user"), "library" to listOf("dictionaries", "jadict", "layouts"),
+        // custom_sound is the one sound for every key; the others are the sounds chosen key by key (see feedback/SoundSlot.kt).
+        "clipboard" to listOf("clipboard"),
+        "media" to listOf("background.jpg", "custom_sound") + com.metrowin.keyboard.feedback.SoundSlot.entries.map { it.fileName },
+    )
+    /** Every file or folder a backup may hold (what a restored file is checked against). */
+    private val roots = PARTS.values.flatten()
+    private fun rootsOf(parts: Set<String>) = PARTS.filterKeys { it in parts }.values.flatten()
 
     class Invalid(message: String) : IOException(message)
 
@@ -43,11 +53,11 @@ object Backup {
         return out.toByteArray()
     }
 
-    fun write(c: Context, out: OutputStream) {
+    fun write(c: Context, out: OutputStream, parts: Set<String> = PARTS.keys) {
         KeyboardApp.of(c).saveAll()
         ZipOutputStream(out).use { zip ->
-            zip.putNextEntry(ZipEntry(JSON)); zip.write(describe(c).toString().toByteArray()); zip.closeEntry()
-            for (root in roots) File(c.filesDir, root).walkTopDown().filter { it.isFile }.forEach { f ->
+            zip.putNextEntry(ZipEntry(JSON)); zip.write(describe(c, parts).toString().toByteArray()); zip.closeEntry()
+            for (root in rootsOf(parts)) File(c.filesDir, root).walkTopDown().filter { it.isFile }.forEach { f ->
                 zip.putNextEntry(ZipEntry(FILES + f.relativeTo(c.filesDir).path.replace(File.separatorChar, '/')))
                 f.inputStream().use { it.copyTo(zip) }
                 zip.closeEntry()
@@ -55,9 +65,9 @@ object Backup {
         }
     }
 
-    private fun describe(c: Context): JSONObject {
+    private fun describe(c: Context, parts: Set<String>): JSONObject {
         val prefs = JSONArray()
-        for ((k, v) in KeyboardApp.of(c).prefs.sp.all) {
+        for ((k, v) in (if ("settings" in parts) KeyboardApp.of(c).prefs.sp.all else emptyMap())) {
             val (type, value) = when (v) {
                 is Boolean -> "b" to v
                 is Int -> "i" to v
@@ -70,7 +80,7 @@ object Backup {
             prefs.put(JSONObject().put("k", k).put("t", type).put("v", value))
         }
         val version = runCatching { c.packageManager.getPackageInfo(c.packageName, 0).versionName }.getOrNull().orEmpty()
-        return JSONObject().put("format", FORMAT).put("version", VERSION).put("app", version).put("created", System.currentTimeMillis()).put("prefs", prefs)
+        return JSONObject().put("format", FORMAT).put("version", VERSION).put("app", version).put("created", System.currentTimeMillis()).put("parts", JSONArray(parts.toList())).put("prefs", prefs)
     }
 
     /**
@@ -107,16 +117,18 @@ object Backup {
             val meta = json ?: throw Invalid("no description")
             if (meta.optString("format") != FORMAT || meta.optInt("version") !in 1..VERSION) throw Invalid("not a MetroWin Keyboard backup")
             val prefs = meta.getJSONArray("prefs")
+            // An old backup has no list of parts: it holds everything.
+            val held = meta.optJSONArray("parts")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } ?: PARTS.keys
 
             // Sound: now the files, then the settings.
             KeyboardApp.of(c).saveAll()
-            for (root in roots) {
+            for (root in rootsOf(held)) {
                 val dest = File(c.filesDir, root)
                 dest.deleteRecursively()
                 val src = File(tmp, root)
                 if (src.exists()) src.copyRecursively(dest, overwrite = true)
             }
-            val edit = KeyboardApp.of(c).prefs.sp.edit().clear()
+            val edit = KeyboardApp.of(c).prefs.sp.edit().also { if ("settings" in held) it.clear() }
             for (i in 0 until prefs.length()) {
                 val p = prefs.getJSONObject(i)
                 val k = p.getString("k")

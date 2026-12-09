@@ -18,4 +18,7 @@
         <Preference android:key="export_learned" android:title="@string/pref_export_learned_title" android:summary="@string/pref_export_learned_summary" />
         <Preference android:key="clear_learned" android:title="@string/pref_clear_learned_title" android:summary="@string/pref_clear_learned_summary" />
     </PreferenceCategory>
+    <SwitchPreferenceCompat android:key="incognito" android:title="@string/pref_incognito_title" android:summary="@string/pref_incognito_summary" android:defaultValue="false" />
+    <SwitchPreferenceCompat android:key="stats_on" android:title="@string/pref_stats_title" android:summary="@string/pref_stats_summary" android:defaultValue="false" />
+    <SwitchPreferenceCompat android:key="contacts_suggest" android:title="@string/pref_contacts_title" android:summary="@string/pref_contacts_summary" android:defaultValue="false" />
 </PreferenceScreen>

@@ -21,6 +21,8 @@ class Feedback(private val context: Context, private val prefs: Prefs) {
     private var pool: SoundPool? = null
     private val ticks = HashMap<SoundSynth.Tick, Int>()
     private val custom = HashMap<SoundSlot, Int>()
+    // One effect per strength, made once: a key press must not build an object to vibrate.
+    private val effects = HashMap<Int, VibrationEffect>()
     private var loadedMode = ""
     private val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= 31)
@@ -69,7 +71,7 @@ class Feedback(private val context: Context, private val prefs: Prefs) {
 
     fun press(type: KeyType) {
         sound(type)
-        vibrate()
+        vibrate(type)
     }
 
     private fun sound(type: KeyType) {
@@ -90,16 +92,18 @@ class Feedback(private val context: Context, private val prefs: Prefs) {
         }
     }
 
-    private fun vibrate() {
+    private fun vibrate(type: KeyType) {
         if (!prefs.vibration) return
         val v = vibrator ?: return
         if (!v.hasVibrator()) return
-        val strength = prefs.vibrationIntensity.coerceIn(1, 100)
+        // Letters are light, delete and space medium, enter and shift strong (the user can turn the difference off).
+        val kind = if (!prefs.hapticPerKey) 1.0 else when (type) { KeyType.CHAR -> 0.7; KeyType.BACKSPACE, KeyType.SPACE -> 1.0; else -> 1.4 }
+        val strength = (prefs.vibrationIntensity * kind).toInt().coerceIn(1, 100)
         // 0-100 % of the strongest vibration the motor can do; a motor without amplitude control gets a longer or shorter tick instead.
         if (v.hasAmplitudeControl()) {
-            v.vibrate(VibrationEffect.createOneShot(14, (strength * 255 / 100).coerceIn(1, 255)))
+            v.vibrate(effects.getOrPut(strength) { VibrationEffect.createOneShot(14, (strength * 255 / 100).coerceIn(1, 255)) })
         } else {
-            v.vibrate(VibrationEffect.createOneShot((6 + strength * 24L / 100), VibrationEffect.DEFAULT_AMPLITUDE))
+            v.vibrate(effects.getOrPut(-strength) { VibrationEffect.createOneShot((6 + strength * 24L / 100), VibrationEffect.DEFAULT_AMPLITUDE) })
         }
     }
 

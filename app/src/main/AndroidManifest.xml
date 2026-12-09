@@ -11,6 +11,8 @@
     <!-- The update check: to install a new version of the keyboard that the user chose to download, and to keep the 12-hour check after a restart. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Optional: names from your contacts offered after an @ while you type. Asked only when you turn that on in the settings; nothing leaves the phone. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
 
     <queries>
         <package android:name="com.metrowin.launcher" />
@@ -54,6 +56,7 @@
         <activity android:name=".settings.OnboardingActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".settings.CalibrationActivity" android:exported="false" android:windowSoftInputMode="stateAlwaysVisible|adjustResize" />
         <activity android:name=".settings.TestActivity" android:exported="false" android:windowSoftInputMode="stateAlwaysVisible|adjustResize" />
+        <activity android:name=".settings.TypingTestActivity" android:exported="false" android:windowSoftInputMode="stateAlwaysVisible|adjustResize" />
 
         <!-- Transparent helper: asks for the microphone and picks a picture, because a keyboard cannot show those dialogs itself. -->
         <activity
@@ -83,9 +86,22 @@
 
         <!-- GIFs and clipboard pictures handed to the app being typed in. -->
         <service
+            android:name=".backup.BackupJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <service
             android:name=".update.UpdateJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- Quick settings tiles: incognito typing, and the keyboard chooser. -->
+        <service android:name=".service.IncognitoTile" android:exported="true" android:label="@string/tile_incognito" android:icon="@mipmap/ic_launcher" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+        </service>
+        <service android:name=".service.PickerTile" android:exported="true" android:label="@string/tile_picker" android:icon="@mipmap/ic_launcher" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+        </service>
 
         <provider
             android:name="androidx.core.content.FileProvider"

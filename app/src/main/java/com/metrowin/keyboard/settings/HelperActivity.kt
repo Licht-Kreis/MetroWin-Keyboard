@@ -10,6 +10,7 @@ import java.util.concurrent.Executors
 /** A keyboard cannot show a permission dialog or a file picker, so it opens this invisible screen to do it and closes it at once. */
 class HelperActivity : AppCompatActivity() {
     private val mic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { finish() }
+    private val contacts = registerForActivityResult(ActivityResultContracts.RequestPermission()) { finish() }
     private val picture = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) { finish(); return@registerForActivityResult }
         val app = KeyboardApp.of(this)
@@ -24,6 +25,11 @@ class HelperActivity : AppCompatActivity() {
         when (intent.getStringExtra(EXTRA_MODE)) {
             MODE_MIC -> mic.launch(Manifest.permission.RECORD_AUDIO)
             MODE_CLIP_IMAGE -> picture.launch("image/*")
+            MODE_CONTACTS -> contacts.launch(Manifest.permission.READ_CONTACTS)
+            MODE_PICKER -> {
+                getSystemService(android.view.inputmethod.InputMethodManager::class.java).showInputMethodPicker()
+                android.os.Handler(mainLooper).postDelayed({ finish() }, 400)
+            }
             else -> finish()
         }
     }
@@ -32,5 +38,7 @@ class HelperActivity : AppCompatActivity() {
         const val EXTRA_MODE = "mode"
         const val MODE_MIC = "mic"
         const val MODE_CLIP_IMAGE = "clip_image"
+        const val MODE_CONTACTS = "contacts"
+        const val MODE_PICKER = "picker"
     }
 }

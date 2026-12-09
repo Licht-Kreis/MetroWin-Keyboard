@@ -11,4 +11,9 @@
     <SwitchPreferenceCompat android:key="space_cursor" android:title="@string/pref_space_cursor_title" android:summary="@string/pref_space_cursor_summary" android:defaultValue="true" />
     <SwitchPreferenceCompat android:key="key_preview" android:title="@string/pref_key_preview_title" android:summary="@string/pref_key_preview_summary" android:defaultValue="true" />
     <ListPreference android:key="quick_tool" android:title="@string/pref_quick_tool_title" android:entries="@array/quick_tool_names" android:entryValues="@array/quick_tool_values" android:defaultValue="clipboard" app:useSimpleSummaryProvider="true" />
+    <ListPreference android:key="double_space_char" android:title="@string/pref_ds_char_title" android:entries="@array/ds_names" android:entryValues="@array/ds_values" android:defaultValue="." app:useSimpleSummaryProvider="true" />
+    <EditTextPreference android:key="auto_caps_marks" android:title="@string/pref_caps_marks_title" android:summary="@string/pref_caps_marks_summary" android:defaultValue=".!?" />
+    <EditTextPreference android:key="snippets" android:title="@string/pref_snippets_title" android:summary="@string/pref_snippets_summary" />
+    <EditTextPreference android:key="custom_emoticons" android:title="@string/pref_emoticons_title" android:summary="@string/pref_emoticons_summary" />
+    <ListPreference android:key="action_row" android:title="@string/pref_action_row_title" android:entries="@array/ar_names" android:entryValues="@array/ar_values" android:defaultValue="auto" app:useSimpleSummaryProvider="true" />
 </PreferenceScreen>

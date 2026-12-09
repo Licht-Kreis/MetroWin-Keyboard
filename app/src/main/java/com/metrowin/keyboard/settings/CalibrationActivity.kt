@@ -195,6 +195,8 @@ class CalibrationActivity : AppCompatActivity() {
         applied = true
         prefs.sp.edit()
             .putString(if (land) K.CALIB_BIAS_LAND else K.CALIB_BIAS, Bias.encode(r.bias))
+            // What was learned while typing was measured against the old calibration: it starts again from this one.
+            .remove(if (land) K.CALIB_LIVE_LAND else K.CALIB_LIVE)
             .putInt(if (land) K.KEY_HEIGHT_LAND else K.KEY_HEIGHT, next.heightPct)
             .putInt(K.KEY_GAP, next.gapDp).putInt(K.KEYBOARD_WIDTH, next.widthPct)
             // How far the taps still land from the key meant, in percent of a key: the correction of typos weighs the finger by it.

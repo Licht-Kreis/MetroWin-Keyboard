@@ -6,4 +6,6 @@
     <EditTextPreference android:key="translate_url" android:title="@string/pref_translate_url_title" android:summary="@string/pref_translate_url_summary" />
     <Preference android:key="translate_usage" android:title="@string/pref_translate_usage_title" android:summary="@string/pref_translate_usage_summary" />
     <Preference android:key="translate_note" android:title="@string/pref_translate_note_title" android:summary="@string/pref_translate_note_text" android:selectable="false" />
+    <SwitchPreferenceCompat android:key="translate_live" android:title="@string/pref_translate_live_title" android:summary="@string/pref_translate_live_summary" android:defaultValue="false" />
+    <Preference android:key="translate_history_clear" android:title="@string/pref_translate_history_clear_title" />
 </PreferenceScreen>

@@ -17,4 +17,7 @@
     <PreferenceCategory android:title="@string/cat_adaptive">
         <SwitchPreferenceCompat android:key="adaptive_color" android:title="@string/pref_adaptive_title" android:summary="@string/pref_adaptive_summary" android:defaultValue="false" />
     </PreferenceCategory>
+    <SwitchPreferenceCompat android:key="high_contrast" android:title="@string/pref_high_contrast_title" android:summary="@string/pref_high_contrast_summary" android:defaultValue="false" />
+    <SeekBarPreference android:key="theme_dark_from" android:title="@string/pref_dark_from_title" android:defaultValue="20" android:max="23" app:min="0" app:showSeekBarValue="true" />
+    <SeekBarPreference android:key="theme_dark_to" android:title="@string/pref_dark_to_title" android:defaultValue="7" android:max="23" app:min="0" app:showSeekBarValue="true" />
 </PreferenceScreen>

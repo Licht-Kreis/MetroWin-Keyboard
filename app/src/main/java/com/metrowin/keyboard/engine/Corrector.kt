@@ -22,6 +22,12 @@ class KeyGrid(private val pos: Map<Char, Pair<Float, Float>>) {
         return hypot(p.first - q.first, p.second - q.second)
     }
 
+    /** The letter keys within [radius] key widths of [c] (not [c] itself): where a finger aiming at [c] may have landed. */
+    fun neighbours(c: Char, radius: Float = 1.25f): List<Char> {
+        val p = pos[c] ?: return emptyList()
+        return pos.filter { (k, q) -> k != c && hypot(p.first - q.first, p.second - q.second) <= radius }.keys.toList()
+    }
+
     companion object {
         val EMPTY = KeyGrid(emptyMap())
         const val ROW_PITCH = 1.3f     // a row is about 1.3 key widths tall
@@ -51,6 +57,9 @@ class KeyGrid(private val pos: Map<Char, Pair<Float, Float>>) {
  * what the finger says (a tap between two keys makes either reading cheap), not what the keyboard map says.
  */
 class Corrector(private val grid: KeyGrid) {
+    /** The keys a tap meant for [c] may have been on instead. */
+    fun neighbours(c: Char): List<Char> = grid.neighbours(c)
+
     fun cost(typed: String, word: String, touch: List<Touch?>? = null): Double {
         val a = typed.lowercase(); val b = word.lowercase()
         val n = a.length; val m = b.length

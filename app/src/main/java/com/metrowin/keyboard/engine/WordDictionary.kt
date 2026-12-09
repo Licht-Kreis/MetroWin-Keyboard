@@ -78,7 +78,7 @@ class WordDictionary(words: List<String>, freqs: List<Int>) {
     }
 
     /** Words within [maxDistance] edits of [typed] (on the accent-less forms), best first. */
-    fun similar(typed: String, maxDistance: Int, limit: Int, skip: (String) -> Boolean = { false }): List<Candidate> {
+    fun similar(typed: String, maxDistance: Int, limit: Int, skip: (String) -> Boolean = { false }, firstAlt: Collection<Char> = emptyList()): List<Candidate> {
         if (typed.isEmpty()) return emptyList()
         val t = Text.fold(typed)
         val top = ArrayList<Candidate>()
@@ -86,6 +86,8 @@ class WordDictionary(words: List<String>, freqs: List<Int>) {
         // Most typos keep the first letter; for the rest a second pass on the second letter is cheap enough.
         val pool = byFirst[first] ?: IntArray(0)
         scan(pool, t, typed, maxDistance, limit, top, skip)
+        // A tap that landed on the key next to the first letter: the words that start with a neighbouring key, one edit away.
+        for (c in firstAlt) if (c != first) byFirst[c]?.let { scan(it, t, typed, 1, limit, top, skip) }
         if (top.size < limit && t.length > 3) {
             for (c in firstLetterNeighbours(t)) byFirst[c]?.let { scan(it, t, typed, maxDistance.coerceAtMost(1), limit, top, skip) }
         }

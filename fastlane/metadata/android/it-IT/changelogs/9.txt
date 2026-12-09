@@ -1,0 +1,6 @@
+Pannello Modifica: annulla, selezioni, taglia, copia, incolla, frecce, parola o riga.
+Previsioni e suggerimenti più intelligenti (annulla correzione, scorciatoie, data e ora, contatti dopo @).
+Appunti con ricerca, tag e scadenza. Traduzione rifatta; una lunga non blocca più la tastiera.
+Tastiera a una mano e divisa, QWERTZ, AZERTY, Dvorak, Colemak, profili.
+Calibrazione live. Digitazione più fluida.
+Emoji sempre aggiornate: l'ultima versione Unicode.

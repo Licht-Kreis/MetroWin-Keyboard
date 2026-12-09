@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Builds app/src/main/assets/emoji/{it,en,es,fr,de}.tsv: "emoji<TAB>name|tag|tag..." for the emoji search, in the order of Unicode.
+"""Builds app/src/main/assets/emoji/{it,en,es,fr,de}.tsv: "emoji<TAB>name|tag|tag..." for the emoji search, in the order of Unicode,
+and groups.tsv: "group<TAB>emoji" (emojibase group number, base emoji without skin tones) for the panel.
 
 Source: emojibase-data (https://emojibase.dev), MIT licence, whose texts come from the Unicode CLDR (Unicode licence).
 Run: python3 tools/build_emoji_index.py   (needs the network)
@@ -9,7 +10,7 @@ import pathlib
 import urllib.request
 
 OUT = pathlib.Path(__file__).resolve().parent.parent / "app/src/main/assets/emoji"
-URL = "https://cdn.jsdelivr.net/npm/emojibase-data@15.3.2/{l}/compact.json"
+URL = "https://cdn.jsdelivr.net/npm/emojibase-data@18.0.0/{l}/compact.json"
 
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
@@ -22,3 +23,7 @@ if __name__ == "__main__":
             lines.append(e["unicode"] + "\t" + "|".join(t.lower().replace("|", " ").replace("\t", " ") for t in terms))
         (OUT / f"{lang}.tsv").write_text("\n".join(lines) + "\n", encoding="utf-8")
         print(lang, len(lines))
+        if lang == "en":
+            groups = ["%d\t%s" % (e["group"], e["unicode"]) for e in sorted((e for e in data if "order" in e and e.get("group") != 2), key=lambda e: e["order"])]
+            (OUT / "groups.tsv").write_text("\n".join(groups) + "\n", encoding="utf-8")
+            print("groups", len(groups))

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="clip_join">Unisci</string>
+    <string name="clip_paste_all">Incolla tutti</string>
+    <string name="clip_search">Cerca negli appunti</string>
+    <string name="clip_select">Seleziona più elementi</string>
+    <string name="clip_selected">%1$d selezionati</string>
+    <string name="clip_all">Tutti</string>
+    <string name="clip_pinned">Fissati</string>
+    <string name="clip_kind_url">LINK</string>
+    <string name="clip_kind_phone">NUMERO</string>
+    <string name="clip_kind_iban">IBAN</string>
+    <string name="clip_kind_email">EMAIL</string>
+    <string name="clip_kind_code">CODICE</string>
+    <string name="clip_temporary">sparisce presto</string>
+    <string name="clip_edit">Modifica</string>
+    <string name="clip_tag">Tag</string>
+    <string name="clip_open">Apri</string>
+    <string name="clip_call">Chiama</string>
+    <string name="clip_write">Scrivi</string>
+    <string name="clip_search_none">Nessun risultato</string>
+    <string name="clip_search_prefix">Cerca:</string>
+    <string name="mini_hint">Scrivi, poi Invio per salvare</string>
+    <string name="clip_tag_prompt">TAG (vuoto per toglierlo)</string>
+    <string name="clip_edit_prompt">MODIFICA IL TESTO</string>
+</resources>

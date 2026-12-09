@@ -10,8 +10,8 @@ enum class SoundSlot(val code: String, internal val tick: SoundSynth.Tick) {
     KEY("key", SoundSynth.Tick.KEY),
     SPACE("space", SoundSynth.Tick.SPACE),
     DELETE("delete", SoundSynth.Tick.DELETE),
-    ENTER("enter", SoundSynth.Tick.KEY),
-    MODIFIER("modifier", SoundSynth.Tick.KEY);
+    ENTER("enter", SoundSynth.Tick.ENTER),
+    MODIFIER("modifier", SoundSynth.Tick.SPECIAL);
 
     /** Name of the file, in the app's private storage, that holds the user's sound for this slot. */
     val fileName get() = "custom_sound_$code"

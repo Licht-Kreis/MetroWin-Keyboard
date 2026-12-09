@@ -278,11 +278,13 @@
         <item>Follow the system</item>
         <item>Dark</item>
         <item>Light</item>
+        <item>@string/theme_mode_schedule</item>
     </string-array>
     <string-array name="theme_mode_values">
         <item>system</item>
         <item>dark</item>
         <item>light</item>
+        <item>schedule</item>
     </string-array>
     <string-array name="split_names">
         <item>Off</item>
@@ -436,8 +438,8 @@
     <string name="tr_copied">Copied</string>
     <string-array name="translate_provider_names"><item>Google (no key)</item><item>Google Cloud (your key)</item><item>DeepL (your key)</item><item>LibreTranslate (your server)</item><item>MyMemory</item></string-array>
     <string-array name="translate_provider_values"><item>google</item><item>google_cloud</item><item>deepl</item><item>libre</item><item>mymemory</item></string-array>
-    <string-array name="quick_tool_names"><item>Clipboard</item><item>Translate</item><item>GIF</item><item>Emoji</item><item>Voice</item><item>Help</item><item>Settings</item><item>None</item></string-array>
-    <string-array name="quick_tool_values"><item>clipboard</item><item>translate</item><item>gif</item><item>emoji</item><item>mic</item><item>help</item><item>settings</item><item>none</item></string-array>
+    <string-array name="quick_tool_names"><item>Clipboard</item><item>Translate</item><item>GIF</item><item>Emoji</item><item>Voice</item><item>Edit</item><item>Help</item><item>Settings</item><item>None</item></string-array>
+    <string-array name="quick_tool_values"><item>clipboard</item><item>translate</item><item>gif</item><item>emoji</item><item>mic</item><item>edit</item><item>help</item><item>settings</item><item>none</item></string-array>
     <string name="pref_language_key_title">Show the globe key</string>
     <string name="pref_language_key_summary">Hide it to widen the space bar. With several languages, hold the space bar to change language.</string>
     <string name="pref_translate_usage_title">Characters left in your plan</string>
@@ -494,6 +496,8 @@
     <string name="pref_calibrate_summary">Type a few sentences and the keyboard learns where your fingers land and how big the keys should be</string>
     <string name="pref_calibrate_on_title">Use the calibration</string>
     <string name="pref_calibrate_on_summary">Corrects where your touches land. The keys look the same</string>
+    <string name="pref_calibrate_live_title">Keep calibrating while I type</string>
+    <string name="pref_calibrate_live_summary">Learns from the letters you correct and follows how you tap, a little at a time. Only numbers are kept, on this phone</string>
     <string name="pref_calibrate_reset_title">Remove the calibration</string>
     <string name="tile_calibrate_title">Calibrate the keyboard</string>
     <string name="tile_calibrate_body">Type a few sentences and it learns where your fingers land.</string>

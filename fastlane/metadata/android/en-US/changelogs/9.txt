@@ -1,0 +1,6 @@
+Edit panel: undo, selections, cut, copy, paste, arrows, word or line.
+Smarter predictions and suggestions (undo a correction, shortcuts, date and time, contacts after @).
+Clipboard with search, tags and expiry. Translation rebuilt; a long one no longer freezes the keyboard.
+One-handed and split keyboard, QWERTZ, AZERTY, Dvorak, Colemak, profiles.
+Live calibration. Smoother typing.
+Emoji always current: the latest Unicode release.

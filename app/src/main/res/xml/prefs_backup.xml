@@ -3,4 +3,7 @@
     <Preference android:key="backup_create" android:title="@string/backup_create_title" android:summary="@string/backup_create_summary" />
     <Preference android:key="backup_restore" android:title="@string/backup_restore_title" android:summary="@string/backup_restore_summary" />
     <Preference android:key="backup_info" android:title="@string/backup_info_title" android:summary="@string/backup_info_text" android:selectable="false" />
+    <ListPreference android:key="backup_auto" android:title="@string/backup_auto_title" android:summary="@string/backup_auto_summary" android:entries="@array/auto_names" android:entryValues="@array/auto_values" android:defaultValue="off" />
+    <Preference android:key="backup_folder_pick" android:title="@string/backup_folder_title" />
+    <Preference android:key="backup_parts" android:title="@string/backup_parts_title" android:summary="@string/backup_parts_summary" />
 </PreferenceScreen>

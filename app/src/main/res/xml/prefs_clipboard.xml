@@ -5,4 +5,6 @@
     <SeekBarPreference android:key="clipboard_max" android:title="@string/pref_clipboard_max_title" android:summary="@string/pref_clipboard_max_summary" android:defaultValue="20" android:max="200" app:min="5" app:seekBarIncrement="5" app:showSeekBarValue="true" />
     <SwitchPreferenceCompat android:key="clipboard_images" android:title="@string/pref_clipboard_images_title" android:summary="@string/pref_clipboard_images_summary" android:defaultValue="true" />
     <Preference android:key="clipboard_clear" android:title="@string/pref_clipboard_clear_title" android:summary="@string/pref_clipboard_clear_summary" />
+    <ListPreference android:key="clip_expire_hours" android:title="@string/pref_clip_expire_title" android:entries="@array/ce_names" android:entryValues="@array/ce_values" android:defaultValue="0" app:useSimpleSummaryProvider="true" />
+    <SeekBarPreference android:key="clip_otp_seconds" android:title="@string/pref_clip_otp_title" android:summary="@string/pref_clip_otp_summary" android:defaultValue="60" android:max="600" app:min="0" app:seekBarIncrement="10" app:showSeekBarValue="true" />
 </PreferenceScreen>

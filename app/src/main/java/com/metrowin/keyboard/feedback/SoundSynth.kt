@@ -13,7 +13,7 @@ import kotlin.math.sin
 object SoundSynth {
     const val RATE = 22_050
 
-    enum class Tick(val hertz: Double, val millis: Int) { KEY(2100.0, 16), SPACE(1500.0, 20), DELETE(1200.0, 18) }
+    enum class Tick(val hertz: Double, val millis: Int) { KEY(2100.0, 16), SPACE(1500.0, 20), DELETE(1200.0, 18), ENTER(1000.0, 24), SPECIAL(1750.0, 18) }
 
     fun pcm(tick: Tick, volume: Double = 0.6): ShortArray {
         val count = RATE * tick.millis / 1000

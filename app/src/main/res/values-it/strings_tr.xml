@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tr_retry">Riprova</string>
+    <string name="tr_open_settings">Impostazioni</string>
+    <string name="tr_from_clipboard">Dagli appunti</string>
+    <string name="tr_from_selection">Testo selezionato</string>
+    <string name="tr_from_text">Tutto il testo</string>
+    <string name="tr_chars">%1$d caratteri</string>
+    <string name="tr_tap_copy">tocca per copiare</string>
+    <string name="tr_swap">Scambia le lingue</string>
+    <string name="tr_history">Cronologia</string>
+    <string name="tr_history_empty">Nessuna traduzione finora</string>
+</resources>
