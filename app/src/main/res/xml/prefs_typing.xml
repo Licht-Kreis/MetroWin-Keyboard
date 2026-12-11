@@ -8,6 +8,10 @@
     <SwitchPreferenceCompat android:key="swipe_typing" android:title="@string/pref_swipe_title" android:summary="@string/pref_swipe_summary" android:defaultValue="true" />
     <SwitchPreferenceCompat android:key="symbols_hold_emoji" android:title="@string/pref_symbols_emoji_title" android:summary="@string/pref_symbols_emoji_summary" android:defaultValue="true" />
     <SwitchPreferenceCompat android:key="space_task" android:title="@string/pref_space_task_title" android:summary="@string/pref_space_task_summary" android:defaultValue="true" />
+    <SwitchPreferenceCompat android:key="stick" android:title="@string/pref_stick_title" android:summary="@string/pref_stick_summary" android:defaultValue="true" />
+    <ListPreference android:key="stick_side" android:dependency="stick" android:title="@string/pref_stick_side_title" android:entries="@array/stick_side_names" android:entryValues="@array/stick_side_values" android:defaultValue="left" app:useSimpleSummaryProvider="true" />
+    <SwitchPreferenceCompat android:key="stick_sync" android:dependency="stick" android:title="@string/pref_stick_sync_title" android:summary="@string/pref_stick_sync_summary" android:defaultValue="true" />
+    <Preference android:key="stick_color_pick" android:title="@string/pref_stick_color_title" />
     <SwitchPreferenceCompat android:key="space_cursor" android:title="@string/pref_space_cursor_title" android:summary="@string/pref_space_cursor_summary" android:defaultValue="true" />
     <SwitchPreferenceCompat android:key="key_preview" android:title="@string/pref_key_preview_title" android:summary="@string/pref_key_preview_summary" android:defaultValue="true" />
     <ListPreference android:key="quick_tool" android:title="@string/pref_quick_tool_title" android:entries="@array/quick_tool_names" android:entryValues="@array/quick_tool_values" android:defaultValue="clipboard" app:useSimpleSummaryProvider="true" />

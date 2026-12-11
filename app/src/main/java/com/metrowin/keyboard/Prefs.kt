@@ -49,6 +49,10 @@ object K {
     const val LONG_PRESS_SYMBOLS = "long_press_symbols"
     const val LONG_PRESS_MS = "long_press_ms"
     const val AUTO_CAPS = "auto_caps"
+    const val STICK = "stick"                           // the precision pointing stick (replaces the space bar for moving the cursor)
+    const val STICK_SIDE = "stick_side"                 // left | right
+    const val STICK_SYNC = "stick_sync"                 // the stick has the accent colour of the keyboard
+    const val STICK_COLOR = "stick_color"               // its own colour when it does not (ARGB int, 0 = not chosen yet)
     const val SPACE_CURSOR = "space_cursor"
 
     const val SOUND_MODE = "sound_mode"
@@ -94,6 +98,7 @@ object K {
     const val VOICE_STOP = "voice_stop"                 // what ends dictation: space_backspace, any (any key), never
     const val MORE_SUGGESTIONS = "more_suggestions"     // up to ten suggestions: swipe the bar sideways for the ones after the first three
     const val TURNSTILE = "turnstile"                   // the keyboard swings in like a Windows Phone turnstile
+    const val SETTINGS_ANIM = "settings_anim"           // the screens of the settings turn like Windows Phone pages
     const val LANGUAGE_KEY = "language_key"
     const val KEY_PREVIEW = "key_preview"
     const val BOTTOM_PADDING = "bottom_padding"
@@ -213,6 +218,7 @@ class Prefs(context: Context) {
     val voiceStop get() = s(K.VOICE_STOP, "space_backspace")
     val moreSuggestions get() = b(K.MORE_SUGGESTIONS, true)
     val turnstile get() = b(K.TURNSTILE, false)
+    val settingsAnimations get() = b(K.SETTINGS_ANIM, true)
     val languageKey get() = b(K.LANGUAGE_KEY, true)
     val keyPreview get() = b(K.KEY_PREVIEW, true)
     val bottomPadding get() = i(K.BOTTOM_PADDING, 0)
@@ -236,6 +242,10 @@ class Prefs(context: Context) {
     val longPressMs get() = i(K.LONG_PRESS_MS, 200)
     val autoCaps get() = b(K.AUTO_CAPS, true)
     val spaceCursor get() = b(K.SPACE_CURSOR, true)
+    val stick get() = b(K.STICK, true)
+    val stickSide get() = s(K.STICK_SIDE, "left")
+    val stickSync get() = b(K.STICK_SYNC, true)
+    val stickColor get() = i(K.STICK_COLOR, 0)
 
     val soundMode get() = s(K.SOUND_MODE, "metro")
     val soundVolume get() = i(K.SOUND_VOLUME, 60)

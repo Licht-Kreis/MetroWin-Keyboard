@@ -68,10 +68,25 @@ interface KeyboardListener {
 
     /** SpaceTask: the finger held on the space bar slid to an item and let go on it. [id] is the item's id. */
     fun onSpaceTask(id: String) {}
+
+    /** SpaceTask: the finger slid to one of the languages shown above the globe and let go on it. [id] is the layout's id. */
+    fun onSpaceLanguage(id: String) {}
+
+    /** The pointing stick moves the cursor: [dx] characters (right is positive) and [dy] lines (down is positive); [select] while another finger is down. */
+    fun onStickMove(dx: Int, dy: Int, select: Boolean) {}
+
+    /** A thumb took hold of the pointing stick, or let it go. */
+    fun onStickEngaged(on: Boolean) {}
+
+    /** A pulse of vibration for the stick: [strength] 0..1, [ms] long. */
+    fun onPulse(strength: Float, ms: Int) {}
 }
 
 /** One place of the SpaceTask menu: an icon, a name shown while the finger is on it, and what the keyboard should do (by [id]). */
 data class TaskItem(val id: String, val icon: Icon, val label: String)
+
+/** One language offered above the globe of the SpaceTask menu: [label] is short, for the button; [name] is shown while the finger is on it. */
+data class TaskLanguage(val id: String, val label: String, val name: String)
 
 /**
  * The keys. One custom view that lays the rows out, draws them in the theme, and turns touches into key presses, long-press
@@ -98,9 +113,20 @@ class KeyboardView(context: Context) : View(context) {
     private var bias: DoubleArray? = null
     private var keyAdjust: Map<Char, FloatArray>? = null
     private var holdSymbolsEmoji = true
+    private val stick = PointerStick(this, object : PointerStick.Host {
+        override fun stickMoved(dx: Int, dy: Int) { listener?.onStickMove(dx, dy, pointers.isNotEmpty()) }
+        override fun stickPulse(strength: Float, ms: Int) { listener?.onPulse(strength, ms) }
+        override fun stickEngaged(on: Boolean) { listener?.onStickEngaged(on) }
+    })
     private var taskItems: List<TaskItem> = emptyList()
     private var taskPointer: Pointer? = null
     private var taskHover = -1
+    private var taskLanguages: List<TaskLanguage> = emptyList()
+    private var taskLanguageNow = ""
+    private var langOpen = false             // the row of languages above the globe is out (the finger is on the globe, or above it on the way)
+    private var langHover = -1
+    private var langProgress = 0f
+    private var langAnim: android.animation.ValueAnimator? = null
     private var taskProgress = 0f
     private var taskAnim: android.animation.ValueAnimator? = null
     private var touchSigma = 0.4f              // how far, in key sizes, a tap typically lands from the centre of the key meant
@@ -198,6 +224,13 @@ class KeyboardView(context: Context) : View(context) {
         this.spaceCursorEnabled = spaceCursor; this.showHints = hints; invalidate()
     }
     fun setSpaceLanguageSwitch(on: Boolean) { spaceSwitchesLanguage = on }
+
+    /** The precision pointing stick: on or off, at the left or the right, in its own [color] (0 for the accent colour of the keyboard). */
+    fun setStick(on: Boolean, right: Boolean, color: Int) {
+        stick.configure(on, right, color)
+        page?.let { stick.layout(it.rows) }
+        invalidate()
+    }
     /** Whether the keyboard should work out where each letter was tapped (only the correction uses it). */
     fun setWantTouch(on: Boolean) { wantTouch = on }
     fun setWantLive(on: Boolean) { wantLive = on }
@@ -216,8 +249,15 @@ class KeyboardView(context: Context) : View(context) {
     /** The places of the SpaceTask menu, opened by holding the space bar; none turns SpaceTask off. */
     fun setSpaceTask(items: List<TaskItem>) { taskItems = items; if (items.isEmpty()) closeTask() }
 
+    /** The languages that the SpaceTask menu offers above its globe (none, or one, for no row); [current] is the one in use. */
+    fun setSpaceLanguages(languages: List<TaskLanguage>, current: String) {
+        if (taskLanguages == languages && taskLanguageNow == current) return
+        taskLanguages = languages; taskLanguageNow = current
+        if (taskPointer != null) invalidate()
+    }
+
     private fun openTask(p: Pointer) {
-        taskPointer = p; taskHover = -1; taskProgress = 0f
+        taskPointer = p; taskHover = -1; taskProgress = 0f; langOpen = false; langHover = -1; langProgress = 0f
         performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
         taskAnim?.cancel()
         taskAnim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
@@ -230,7 +270,8 @@ class KeyboardView(context: Context) : View(context) {
 
     private fun closeTask() {
         taskAnim?.cancel(); taskAnim = null
-        if (taskPointer != null || taskHover != -1) { taskPointer = null; taskHover = -1; taskProgress = 0f; invalidate() }
+        langAnim?.cancel(); langAnim = null
+        if (taskPointer != null || taskHover != -1) { taskPointer = null; taskHover = -1; taskProgress = 0f; langOpen = false; langHover = -1; langProgress = 0f; invalidate() }
     }
 
     private fun spaceTop() = page?.keys?.firstOrNull { it.type == KeyType.SPACE }?.top ?: (height * 0.8f)
@@ -239,13 +280,63 @@ class KeyboardView(context: Context) : View(context) {
     private fun taskItemSize() = minOf(dp(54f), (width - dp(16f)) / taskItems.size.coerceAtLeast(1) - dp(6f))
     private fun taskCentreY() = (spaceTop() - taskItemSize() * 0.85f).coerceAtLeast(taskItemSize() * 0.75f)
 
-    /** The item under the finger: the one in the column of the finger, once the finger is above the space bar. */
+    private fun globeIndex() = taskItems.indexOfFirst { it.id == "language" }
+    private fun languagesOffered() = taskLanguages.size > 1 && globeIndex() >= 0
+
+    // The languages: a row of buttons above the icons, centred on the globe (kept inside the screen), one for each language in use.
+    private fun langChipH() = dp(34f)
+    private fun langChipW() = minOf(dp(66f), (width - dp(16f)) / taskLanguages.size.coerceAtLeast(1) - dp(8f)).coerceAtLeast(dp(36f))
+    private fun langCentreY() = (taskCentreY() - taskItemSize() * 1.05f).coerceAtLeast(langChipH() / 2f + dp(24f))
+    private fun langRowLeft(): Float {
+        val n = taskLanguages.size
+        val rowW = n * langChipW() + (n - 1) * dp(8f)
+        val globeX = (width.toFloat() / taskItems.size.coerceAtLeast(1)) * (globeIndex() + 0.5f)
+        return (globeX - rowW / 2f).coerceIn(dp(8f), maxOf(dp(8f), width - dp(8f) - rowW))
+    }
+    private fun langCentreX(i: Int) = langRowLeft() + langChipW() / 2f + i * (langChipW() + dp(8f))
+
+    /** Where the icons begin: a finger above this, with the language row out, is choosing a language and not an icon. */
+    private fun iconBandTop() = taskCentreY() - taskItemSize() * 0.55f
+
+    private fun setLangOpen(open: Boolean) {
+        if (langOpen == open) return
+        langOpen = open
+        if (!open) langHover = -1
+        langAnim?.cancel()
+        langAnim = android.animation.ValueAnimator.ofFloat(langProgress, if (open) 1f else 0f).apply {
+            duration = if (open) 200 else 110
+            interpolator = if (open) android.view.animation.OvershootInterpolator(1.1f) else android.view.animation.DecelerateInterpolator()
+            addUpdateListener { langProgress = it.animatedValue as Float; invalidate() }
+            start()
+        }
+    }
+
+    /**
+     * The item under the finger: the one in the column of the finger, once the finger is above the space bar. On the globe, when there is
+     * more than one language, a row of them comes out above it; the finger can slide up to one of them (and the row stays out for as long as
+     * the finger is above the icons, so that going to a button that is not straight above the globe does not close it).
+     */
     private fun updateTaskHover(x: Float, y: Float) {
         val n = taskItems.size
-        val now = if (n == 0 || y > spaceTop() - dp(4f)) -1 else (x / (width.toFloat() / n)).toInt().coerceIn(0, n - 1)
-        if (now != taskHover) {
-            taskHover = now
-            if (now >= 0) performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+        if (n == 0 || y > spaceTop() - dp(4f)) {
+            if (taskHover != -1 || langOpen) { taskHover = -1; setLangOpen(false); invalidate() }
+            return
+        }
+        val offered = languagesOffered()
+        val column = (x / (width.toFloat() / n)).toInt().coerceIn(0, n - 1)
+        var item = column
+        var lang = -1
+        if (offered && langOpen && y < iconBandTop()) {
+            // On the row of languages: the nearest button in the direction across (the globe stays the item, for its label and highlight).
+            item = globeIndex()
+            lang = (0 until taskLanguages.size).minByOrNull { kotlin.math.abs(langCentreX(it) - x) } ?: -1
+        } else if (offered) {
+            setLangOpen(column == globeIndex())
+        }
+        if (item != taskHover || lang != langHover) {
+            val changed = item != taskHover || lang != langHover
+            taskHover = item; langHover = lang
+            if (changed) performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
             invalidate()
         }
     }
@@ -273,10 +364,45 @@ class KeyboardView(context: Context) : View(context) {
             iconPaint.color = ColorMath.withAlpha(if (hover) c.onAccent else c.text, (0xFF * t).toInt())
             Icons.draw(canvas, item.icon, cx, y - (if (hover) dp(6f) else 0f), r * 1.0f, iconPaint)
         }
+        val chips = languagesOffered() && langProgress > 0.01f
+        if (chips) drawLanguages(canvas, c)
         if (taskHover >= 0) {
             textPaint.color = c.text; textPaint.textSize = dp(15f); textPaint.typeface = Fonts.semibold(context)
             val m = textPaint.fontMetrics
-            canvas.drawText(taskItems[taskHover].label, width / 2f, cy - size * 0.95f - (m.ascent + m.descent) / 2f, textPaint)
+            // The name of what the finger is on: of the language when it is on one, above the row of them when it is out.
+            val text = if (langHover >= 0) taskLanguages[langHover].name else taskItems[taskHover].label
+            val baseY = if (chips) langCentreY() - langChipH() / 2f - dp(14f) else cy - size * 0.95f
+            canvas.drawText(text, width / 2f, baseY.coerceAtLeast(dp(14f)) - (m.ascent + m.descent) / 2f, textPaint)
+        }
+    }
+
+    /** The row of languages: round-ended buttons that rise out of the globe, the one in use outlined, the one under the finger in colour. */
+    private fun drawLanguages(canvas: Canvas, c: KeyboardColors) {
+        val pr = langProgress.coerceIn(0f, 1.2f)
+        val w = langChipW(); val h = langChipH()
+        val cy = langCentreY()
+        val globeX = (width.toFloat() / taskItems.size) * (globeIndex() + 0.5f)
+        taskLanguages.forEachIndexed { i, l ->
+            val t = (pr * 1.4f - i * 0.07f).coerceIn(0f, 1.15f)
+            val a = (255 * t.coerceIn(0f, 1f)).toInt()
+            val hover = i == langHover
+            val current = l.id == taskLanguageNow
+            // Each button comes out of the globe: it starts at the globe's column and ends at its place.
+            val x = globeX + (langCentreX(i) - globeX) * t.coerceAtMost(1f)
+            val y = cy + (1f - t.coerceAtMost(1f)) * dp(16f) - (if (hover) dp(4f) else 0f)
+            val sc = (0.5f + 0.5f * t) * (if (hover) 1.1f else 1f)
+            rect.set(x - w / 2f * sc, y - h / 2f * sc, x + w / 2f * sc, y + h / 2f * sc)
+            keyPaint.style = Paint.Style.FILL
+            keyPaint.color = ColorMath.withAlpha(if (hover) c.accent else c.key, a)
+            canvas.drawRoundRect(rect, h / 2f, h / 2f, keyPaint)
+            if (current && !hover) {
+                strokePaint.color = ColorMath.withAlpha(c.accent, a); strokePaint.strokeWidth = dp(2f)
+                canvas.drawRoundRect(rect, h / 2f, h / 2f, strokePaint)
+            }
+            textPaint.color = ColorMath.withAlpha(if (hover) c.onAccent else c.text, a)
+            textPaint.textSize = dp(if (l.label.length > 3) 13f else 15f); textPaint.typeface = Fonts.semibold(context)
+            val m = textPaint.fontMetrics
+            canvas.drawText(l.label, x, y - (m.ascent + m.descent) / 2f, textPaint)
         }
     }
 
@@ -332,6 +458,11 @@ class KeyboardView(context: Context) : View(context) {
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) { layoutKeys() }
 
     private fun layoutKeys() {
+        placeKeys()
+        page?.let { stick.layout(it.rows) }
+    }
+
+    private fun placeKeys() {
         val p = page ?: return
         val w = width.toFloat(); val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
@@ -402,6 +533,7 @@ class KeyboardView(context: Context) : View(context) {
         drawBackground(canvas, c)
         val corner = dp(c.cornerDp)
         for (k in p.keys) drawKey(canvas, k, c, corner)
+        stick.draw(canvas, c)
         drawPopup(canvas, c)
         drawPreview(canvas, c)
         drawTrail(canvas, c)
@@ -604,12 +736,14 @@ class KeyboardView(context: Context) : View(context) {
                 val i = e.actionIndex
                 up(e.getPointerId(i), e.getX(i), e.getY(i), cancel = false)
             }
-            MotionEvent.ACTION_CANCEL -> for (id in pointers.keys.toList()) up(id, 0f, 0f, cancel = true)
+            MotionEvent.ACTION_CANCEL -> { stick.cancel(); for (id in pointers.keys.toList()) up(id, 0f, 0f, cancel = true) }
         }
         return true
     }
 
     private fun down(id: Int, x: Float, y: Float) {
+        // The stick has the corner where four keys meet; not while the SpaceTask menu is open over the keys.
+        if (taskPointer == null && stick.begin(id, x, y)) return
         val key = keyAt(x, y) ?: return
         val p = Pointer(id, key, x, y)
         p.path += SwipePoint(x, y)
@@ -670,6 +804,7 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     private fun move(id: Int, x: Float, y: Float) {
+        if (stick.move(id, x, y)) return
         val p = pointers[id] ?: return
         if (taskPointer === p) { updateTaskHover(x, y); return }
         p.path += SwipePoint(x, y)
@@ -689,7 +824,8 @@ class KeyboardView(context: Context) : View(context) {
             invalidate(); return
         }
 
-        if (start.type == KeyType.SPACE && spaceCursorEnabled) {
+        // Where the pointing stick is, it moves the cursor, and the space bar does not.
+        if (start.type == KeyType.SPACE && spaceCursorEnabled && !stick.isPresent) {
             // A long slide in one direction goes on by words; a second finger on the keys selects while the cursor moves.
             val word = abs(p.cursorRun) >= 12
             val step = dp(if (word) 34f else 14f)
@@ -733,13 +869,16 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     private fun up(id: Int, x: Float, y: Float, cancel: Boolean) {
+        if (stick.end(id)) return
         val p = pointers.remove(id) ?: return
         p.repeat?.let { removeCallbacks(it) }
         p.longRun?.let { removeCallbacks(it) }
         if (taskPointer === p) {
             val chosen = taskHover
+            val language = langHover
             closeTask()
-            if (!cancel && chosen >= 0) taskItems.getOrNull(chosen)?.let { listener?.onSpaceTask(it.id) }
+            if (!cancel && language >= 0) taskLanguages.getOrNull(language)?.let { listener?.onSpaceLanguage(it.id) }
+            else if (!cancel && chosen >= 0) taskItems.getOrNull(chosen)?.let { listener?.onSpaceTask(it.id) }
             invalidate()
             return
         }
@@ -783,6 +922,6 @@ class KeyboardView(context: Context) : View(context) {
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
-        pointers.clear(); closeTask()
+        pointers.clear(); closeTask(); stick.detach()
     }
 }

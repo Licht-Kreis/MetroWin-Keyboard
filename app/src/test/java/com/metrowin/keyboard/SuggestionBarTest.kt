@@ -18,7 +18,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.util.concurrent.TimeUnit
 
-/** The bar above the keys, driven by touches: which button a touch reaches, and how the pages slide. */
+/** The bar above the keys, driven by touches: which button a touch reaches, and how the strip of suggestions slides. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SuggestionBarTest {
@@ -93,44 +93,76 @@ class SuggestionBarTest {
 
     private fun more() = (1..7).map { Slot("p$it") }
 
-    @Test fun moreSuggestionsComeInPagesThatTheFingerSlides() {
-        bar.setSlots(listOf(Slot("a"), Slot("b"), Slot("c")), more())
+    @Test fun theOthersGoEitherSideOfTheThreeTheLikeliestNearest() {
+        bar.setSlots(listOf(Slot("a"), Slot("b", best = true), Slot("c")), more())
         assertEquals(7, bar.moreForTest().size)
+        // One on the left, one on the right in turn, the first of them nearest to the three.
+        assertEquals(listOf("p7", "p5", "p3", "p1", "a", "b", "c", "p2", "p4", "p6"), bar.stripForTest().map { it?.text })
+        assertTrue(bar.stripScrollsForTest())
+    }
+
+    @Test fun theFingerSlidesTheStripAndTheButtonsAtTheEndsStay() {
+        bar.setSlots(listOf(Slot("a"), Slot("b", best = true), Slot("c")), more())
         swipe(900f, 300f)
-        assertEquals(1f, bar.pageForTest(), 0.001f)
-        // The second page is the next three, and a touch there chooses from it.
-        tap(farLeft + bar.measuredHeight * 1.1f + 10f)
-        assertEquals("p1", picked.last().text)
-        // The buttons at the ends have not moved.
+        assertTrue("moved on to the right words: ${bar.stripPositionForTest()}", bar.stripPositionForTest() > 50f)
         tap(farRight)
         assertEquals(Tool.CLIPBOARD, tools.last())
         swipe(300f, 900f)
-        assertEquals(0f, bar.pageForTest(), 0.001f)
+        assertTrue("and back: ${bar.stripPositionForTest()}", bar.stripPositionForTest() < 50f)
     }
 
-    @Test fun thePagesStopAtTheLastOne() {
-        bar.setSlots(listOf(Slot("a"), Slot("b"), Slot("c")), more())
-        repeat(6) { swipe(900f, 300f) }
-        assertEquals("three more pages after the first", 3f, bar.pageForTest(), 0.001f)
+    @Test fun theStripGoesOnlyAsFarAsItsWords() {
+        bar.setSlots(listOf(Slot("a"), Slot("b", best = true), Slot("c")), more())
+        repeat(8) { swipe(1000f, 200f) }
+        idle()
+        // The last word on the right is at the right edge, no further.
+        val middle = width - 2 * bar.measuredHeight * 1.1f
+        assertTrue("position ${bar.stripPositionForTest()}", bar.stripPositionForTest() <= middle * 1.1f)
+        assertTrue(bar.stripPositionForTest() > 0f)
     }
 
-    @Test fun aTinySlideComesBack() {
-        bar.setSlots(listOf(Slot("a"), Slot("b"), Slot("c")), more())
-        swipe(500f, 480f)
-        assertEquals(0f, bar.pageForTest(), 0.001f)
+    @Test fun aTinySlideIsATapAndDoesNotMoveTheStrip() {
+        bar.setSlots(listOf(Slot("a"), Slot("b", best = true), Slot("c")), more())
+        swipe(500f, 496f)
+        assertEquals(0f, bar.stripPositionForTest(), 0.001f)
     }
 
-    @Test fun newSuggestionsStartAgainAtTheFirstPage() {
-        bar.setSlots(listOf(Slot("a"), Slot("b"), Slot("c")), more())
+    @Test fun newSuggestionsBringTheStripBackToRest() {
+        bar.setSlots(listOf(Slot("a"), Slot("b", best = true), Slot("c")), more())
         swipe(900f, 300f)
-        assertEquals(1f, bar.pageForTest(), 0.001f)
-        bar.setSlots(listOf(Slot("x"), Slot("y"), Slot("z")), more())
-        assertEquals(0f, bar.pageForTest(), 0.001f)
+        assertTrue(bar.stripPositionForTest() > 50f)
+        bar.setSlots(listOf(Slot("x"), Slot("y", best = true), Slot("z")), more())
+        idle()
+        assertEquals(0f, bar.stripPositionForTest(), 1f)
     }
 
     @Test fun withoutMoreThereIsNothingToSlide() {
         swipe(900f, 300f)
-        assertEquals(0f, bar.pageForTest(), 0.001f)
+        assertEquals(0f, bar.stripPositionForTest(), 0.001f)
+        assertFalse(bar.stripScrollsForTest())
+    }
+
+    @Test fun aRankedListIsInOrderFromTheLeftWithoutTheBoldWordInTheMiddle() {
+        bar.setSlots(listOf(Slot("uno", best = true), Slot("due"), Slot("tre")), more(), ranked = true)
+        assertEquals(listOf("uno", "due", "tre", "p1", "p2", "p3", "p4", "p5", "p6", "p7"), bar.stripForTest().map { it?.text })
+        // Its first word is where the strip begins: a touch at the left edge of the middle takes it.
+        tap(bar.measuredHeight * 1.1f + 10f)
+        assertEquals("uno", picked.last().text)
+    }
+
+    @Test fun theBoldWordsNotchGivesAStrongTickAndTheOthersALightOne() {
+        val pulses = ArrayList<Pair<Float, Int>>()
+        bar.haptic = { s, ms -> pulses += s to ms }
+        bar.setSlots(listOf(Slot("a"), Slot("b", best = true), Slot("c")), more())
+        // Drag the strip away from the bold word and back to it, in small steps.
+        val t = SystemClock.uptimeMillis()
+        send(MotionEvent.ACTION_DOWN, 900f, t)
+        var x = 900f
+        while (x > 400f) { x -= 20f; send(MotionEvent.ACTION_MOVE, x, t) }
+        while (x < 900f) { x += 20f; send(MotionEvent.ACTION_MOVE, x, t) }
+        assertTrue("strong tick on the way back: $pulses", pulses.any { it.first > 0.7f })
+        assertTrue("light ticks: $pulses", pulses.any { it.first < 0.3f })
+        send(MotionEvent.ACTION_UP, x, t)
     }
 
     @Test fun theWordsAreTheOnesTheBarIsGoingTo() {

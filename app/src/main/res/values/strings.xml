@@ -233,7 +233,7 @@
     <string name="pref_mic_button_summary">Keep the microphone at the far left of the suggestion bar, as on Windows Phone 10</string>
     <string name="pref_voice_stop_title">Stop dictation when I press</string>
     <string name="pref_more_suggest_title">More suggestions</string>
-    <string name="pref_more_suggest_summary">Up to ten suggestions: swipe the bar sideways to see the ones after the first three</string>
+    <string name="pref_more_suggest_summary">Up to twelve suggestions: slide the bar sideways to see the ones beyond the first three, either side. The bold word, the one space will pick, stays in the middle and the bar holds on it a little, with a stronger tick.</string>
     <string name="pref_turnstile_title">Turnstile animation</string>
     <string name="pref_turnstile_summary">The keyboard swings in like a Windows Phone turnstile when it appears, when you switch to symbols and when you come back from the emoji. The suggestions fade in the first time. Off by default.</string>
     <string name="voice_listening_word">Listening</string>
@@ -263,7 +263,7 @@
     <string name="test_title">Try the keyboard</string>
     <string name="ok">OK</string>
     <string name="cancel">Cancel</string>
-    <string name="pref_space_cursor_summary">Hold and slide left or right on the space bar</string>
+    <string name="pref_space_cursor_summary">Hold and slide left or right on the space bar. Not while the pointing stick is on.</string>
     <string-array name="theme_style_names">
         <item>Classic (flat Windows Phone)</item>
         <item>Modern Glass</item>
@@ -559,7 +559,7 @@
     <string name="pref_symbols_emoji_title">Hold the symbols key for emoji</string>
     <string name="pref_symbols_emoji_summary">Holding ?123 opens the emoji, so the emoji key can be left out.</string>
     <string name="pref_space_task_title">SpaceTask</string>
-    <string name="pref_space_task_summary">Hold the space bar and slide to emoji, GIFs, translation, clipboard, voice or settings, without lifting your finger. It replaces the three dots.</string>
+    <string name="pref_space_task_summary">Hold the space bar and slide to emoji, GIFs, translation, clipboard, voice or settings, without lifting your finger. It replaces the three dots. With several languages in use, a row of them comes out above the globe: slide up to the one you want.</string>
     <string name="pref_multi_title">All active languages together</string>
     <string name="pref_multi_summary">Corrects and predicts in every language you have turned on at once, from the words you are writing, so you do not have to switch. Up to four languages.</string>
     <string name="tut_spacetask_title">SpaceTask</string>
@@ -568,4 +568,16 @@
     <string name="tut_multi_body">Turn on two or three languages in Settings → Languages and the keyboard corrects and predicts in all of them together, with no need to switch. It reads the words you have just written to know which language you are in, remembers the word before and, when you write in the middle of a text, the word after. A word that one of your languages knows is never corrected. Switch it off in Settings → Suggestions.</string>
     <string name="tut_symbols_title">Symbols and the emoji key</string>
     <string name="tut_symbols_body">The symbols are in the order of Gboard, on three pages (tap the 1/3 key to go on), with the currency of your language where the dollar is: the euro on an Italian keyboard, the pound on a British one. In Settings → Size and layout you can remove the emoji key to give the space bar its room: holding the ?123 key opens the emoji.</string>
+    <string name="pref_stick_title">Precision pointing stick</string>
+    <string name="pref_stick_summary">A small dot where Shift, Z, ?123 and the next key meet. Put your thumb on it and pull in any direction to move the cursor up, down, left or right: the farther you pull, the faster it goes and the harder it vibrates. While it is on, the space bar no longer moves the cursor.</string>
+    <string name="pref_stick_side_title">Stick position</string>
+    <string name="pref_stick_sync_title">Same colour as the accent</string>
+    <string name="pref_stick_sync_summary">Turn off to give the stick a colour of its own</string>
+    <string name="pref_stick_color_title">Stick colour</string>
+    <string name="stick_color_same">Same as the accent colour until you choose one</string>
+    <string name="stick_color_dialog_title">Stick colour</string>
+    <string name="pref_settings_anim_title">Animations in the settings</string>
+    <string name="pref_settings_anim_summary">The screens of the settings turn like Windows Phone pages when they open and when you go back, and the settings turn in when the app starts. Follows the animation setting of the system too.</string>
+    <string-array name="stick_side_names"><item>Left</item><item>Right</item></string-array>
+    <string-array name="stick_side_values"><item>left</item><item>right</item></string-array>
 </resources>

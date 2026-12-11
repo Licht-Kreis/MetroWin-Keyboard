@@ -60,13 +60,13 @@ val generatedVersionCode = (
 
 
 android {
-    base.archivesName.set("MetroWin-Keyboard-LightCircle-$generatedVersionName")
+    base.archivesName.set("Zwielicht-Keyboard-$generatedVersionName")
     namespace = "com.metrowin.keyboard"
     compileSdk = 35
     buildToolsVersion = "35.0.0"
 
     defaultConfig {
-        applicationId = "com.metrowin.keyboard"
+        applicationId = "com.zwielicht.keyboard"
         minSdk = 26
         targetSdk = 35
         versionCode = generatedVersionCode

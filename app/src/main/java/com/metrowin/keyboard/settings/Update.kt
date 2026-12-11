@@ -27,7 +27,7 @@ import java.util.concurrent.Executors
  * The updates: a switch for the 12-hour check, the state of the last one, what is new in the version found (the changelog) and the button
  * that downloads it and opens the installer. It only ever looks at this keyboard's own repository (see [Repo]).
  */
-class UpdateFragment : Fragment() {
+class UpdateFragment : TurnstileFragment() {
     private val io = Executors.newSingleThreadExecutor()
     private val prefs get() = KeyboardApp.of(requireContext()).prefs
     private lateinit var status: TextView

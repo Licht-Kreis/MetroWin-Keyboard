@@ -72,6 +72,7 @@ class TutorialActivity : AppCompatActivity() {
         footer.addView(next)
         root.addView(footer)
         setContentView(root)
+        turnstileIn(savedInstanceState)
         MetroUi.applyInsets(root)
         show()
     }

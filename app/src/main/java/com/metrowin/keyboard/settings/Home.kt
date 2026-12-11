@@ -15,7 +15,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import androidx.fragment.app.Fragment
+import androidx.core.view.doOnLayout
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.PagerSnapHelper
 import androidx.recyclerview.widget.RecyclerView
@@ -65,7 +65,12 @@ object Home {
  * side by side, the next one peeking in at the edge, and a page for each that slides with the finger. The titles follow the pages and
  * can be touched to swing to one.
  */
-class HomeFragment : Fragment() {
+class HomeFragment : TurnstileFragment() {
+    // Where the user was, kept while a screen is open over this one (the view is built again on the way back, and must come back as it was).
+    private var lastPage = 0
+    private var lastScroll = IntArray(3)
+    private var pivot: PivotView? = null
+    private var scrolls: List<ScrollView> = emptyList()
     private var enable: Row? = null
     private var select: Row? = null
     private var tutorial: Row? = null
@@ -75,11 +80,29 @@ class HomeFragment : Fragment() {
     override fun onCreateView(inflater: android.view.LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val c = requireContext()
         val pages = listOf(startPage(c), settingsPage(c), aboutPage(c))
-        return PivotView(c, listOf(R.string.pivot_start, R.string.pivot_settings, R.string.pivot_about).map { getString(it) }, pages)
+        scrolls = pages.map { it as ScrollView }
+        // Back from a screen: the page and the place in it where the user left (also after a turn of the phone).
+        savedInstanceState?.let { lastPage = it.getInt(STATE_PAGE, lastPage); it.getIntArray(STATE_SCROLL)?.let { s -> if (s.size == lastScroll.size) lastScroll = s } }
+        scrolls.forEachIndexed { i, sv -> val y = lastScroll[i]; if (y > 0) sv.doOnLayout { it.scrollTo(0, y) } }
+        return PivotView(c, listOf(R.string.pivot_start, R.string.pivot_settings, R.string.pivot_about).map { getString(it) }, pages, lastPage.coerceIn(0, pages.lastIndex)).also { pivot = it }
     }
 
-    private fun open(name: String) = parentFragmentManager.beginTransaction()
-        .replace(R.id.settings_container, parentFragmentManager.fragmentFactory.instantiate(requireContext().classLoader, name)).addToBackStack(null).commit()
+    private fun remember() {
+        pivot?.let { lastPage = it.currentPage() }
+        scrolls.forEachIndexed { i, sv -> lastScroll[i] = sv.scrollY }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        remember()
+        outState.putInt(STATE_PAGE, lastPage); outState.putIntArray(STATE_SCROLL, lastScroll)
+    }
+
+    override fun onDestroyView() { remember(); pivot = null; scrolls = emptyList(); super.onDestroyView() }
+
+    private fun open(name: String) { Navigation.open(parentFragmentManager, name, requireContext()) }
+
+    private companion object { const val STATE_PAGE = "pivot_page"; const val STATE_SCROLL = "pivot_scroll" }
 
     private fun startPage(c: Context): View = page(c).apply {
         list.addView(updateTile(c))
@@ -197,7 +220,7 @@ fun View.press() {
  * The pivot: the titles in a row, the current one in full colour and the others fainter, sliding with the pages. The pages are a
  * horizontal list that snaps to one page at a time.
  */
-class PivotView(c: Context, private val titles: List<String>, private val pages: List<View>) : LinearLayout(c) {
+class PivotView(c: Context, private val titles: List<String>, private val pages: List<View>, startPage: Int = 0) : LinearLayout(c) {
     // The titles are as wide as they need to be, however narrow the screen: the ones past the edge are clipped, not wrapped.
     private val row = object : LinearLayout(c) {
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) = super.onMeasure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), heightMeasureSpec)
@@ -218,8 +241,19 @@ class PivotView(c: Context, private val titles: List<String>, private val pages:
             })
         }
     }
-    private var current = 0
+    private var current = startPage
     private val pager = RecyclerView(c)
+
+    /** The page in view (the one the pivot is nearest to while it slides). */
+    fun currentPage(): Int = current
+
+    /** Goes to [page] at once, without sliding. */
+    fun showPage(page: Int) {
+        val i = page.coerceIn(0, pages.lastIndex)
+        current = i
+        layoutManager.scrollToPositionWithOffset(i, 0)
+        post { follow() }
+    }
     private val layoutManager = LinearLayoutManager(c, RecyclerView.HORIZONTAL, false)
 
     init {
@@ -228,6 +262,7 @@ class PivotView(c: Context, private val titles: List<String>, private val pages:
         val clip = FrameLayout(c).apply { clipChildren = true; setPadding(c.dp(24f).toInt(), 0, 0, 0); addView(row, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)) }
         addView(clip, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         pager.layoutManager = layoutManager
+        if (startPage > 0) layoutManager.scrollToPositionWithOffset(startPage, 0)
         pager.setItemViewCacheSize(pages.size)
         PagerSnapHelper().attachToRecyclerView(pager)
         pager.adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {

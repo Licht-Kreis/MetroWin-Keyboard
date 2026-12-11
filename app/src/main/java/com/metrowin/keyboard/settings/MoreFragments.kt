@@ -194,7 +194,7 @@ object SettingsIndex {
 }
 
 /** A box to search the settings: every title and summary of every screen; a tap opens the screen at that setting. */
-class SearchFragment : Fragment() {
+class SearchFragment : TurnstileFragment() {
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val c = requireContext()
         val input = EditText(c).apply {
@@ -217,7 +217,7 @@ class SearchFragment : Fragment() {
                     setOnClickListener {
                         val f = parentFragmentManager.fragmentFactory.instantiate(c.classLoader, "com.metrowin.keyboard.settings.${h.screen}Fragment")
                         f.arguments = Bundle().apply { putString("scroll_to", h.key) }
-                        parentFragmentManager.beginTransaction().replace(R.id.settings_container, f).addToBackStack(null).commit()
+                        Navigation.open(parentFragmentManager, f)
                     }
                     press()
                 }

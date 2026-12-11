@@ -1,4 +1,5 @@
 # 日本語 (QWERTY, rōmaji → かな)
+# The long-vowel mark ー is the first key of the last row, next to shift, as on the Windows Phone keyboard.
 # The letters are typed as rōmaji and written as kana as you go; the bar converts them to kanji with the dictionary (docs/JAPANESE.md).
 id=ja
 name=日本語
@@ -8,4 +9,4 @@ comma=、
 period=。
 row=q w e r t y u i o p
 row=a s d f g h j k l
-row=z x c v b n m ー
+row=ー z x c v b n m

@@ -23,6 +23,7 @@ class Feedback(private val context: Context, private val prefs: Prefs) {
     private val custom = HashMap<SoundSlot, Int>()
     // One effect per strength, made once: a key press must not build an object to vibrate.
     private val effects = HashMap<Int, VibrationEffect>()
+    private val pulses = HashMap<Int, VibrationEffect>()
     private var loadedMode = ""
     private val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= 31)
@@ -104,6 +105,26 @@ class Feedback(private val context: Context, private val prefs: Prefs) {
             v.vibrate(effects.getOrPut(strength) { VibrationEffect.createOneShot(14, (strength * 255 / 100).coerceIn(1, 255)) })
         } else {
             v.vibrate(effects.getOrPut(-strength) { VibrationEffect.createOneShot((6 + strength * 24L / 100), VibrationEffect.DEFAULT_AMPLITUDE) })
+        }
+    }
+
+    /**
+     * One pulse of a vibration that changes as it goes (the pointing stick, the strip of suggestions): [strength] is 0..1 of what the
+     * motor can do, scaled by the strength the user chose for the keys, and [ms] is how long it lasts. A motor that cannot change its
+     * strength gets a shorter or longer tick instead, and nothing for the faintest ones.
+     */
+    fun pulse(strength: Float, ms: Int) {
+        if (!prefs.vibration) return
+        val v = vibrator ?: return
+        if (!v.hasVibrator()) return
+        val s = strength.coerceIn(0f, 1f)
+        if (v.hasAmplitudeControl()) {
+            val scale = 0.45f + 0.55f * (prefs.vibrationIntensity / 100f).coerceIn(0f, 1f)
+            // 24 steps are enough to feel, and a few hundred effects are not built over a long pull.
+            val amp = ((s * scale * 24f).toInt().coerceIn(1, 24) * 255 / 24)
+            v.vibrate(pulses.getOrPut(amp * 1000 + ms) { VibrationEffect.createOneShot(ms.toLong(), amp) })
+        } else if (s > 0.15f) {
+            v.vibrate(pulses.getOrPut(-(ms + (s * 20f).toInt())) { VibrationEffect.createOneShot(4L + (s * 22f).toLong(), VibrationEffect.DEFAULT_AMPLITUDE) })
         }
     }
 

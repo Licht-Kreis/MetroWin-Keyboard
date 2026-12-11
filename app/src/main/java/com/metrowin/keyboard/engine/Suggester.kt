@@ -91,7 +91,7 @@ class Suggester(
                 ambiguous = ranked.size > 1 && 1.0 / ranked.sumOf { Math.exp(it.score - ranked[0].score) } < confidence
                 if (cut < 0) split(lower, o)?.let { (pair, s) -> scores[pair] = s }
             } else {
-                val near = dictionary.similar(lower, maxD, 6, skip)
+                val near = dictionary.similar(lower, maxD, MAX_CANDIDATES, skip)
                 for (c in near) scores[c.word] = maxOf(scores[c.word] ?: Double.NEGATIVE_INFINITY, c.score)
                 fix = near.firstOrNull()?.let { best ->
                     var s = best.score
@@ -215,8 +215,8 @@ class Suggester(
     }
 
     internal companion object {
-        /** The most words offered for one typed word: the bar shows three and the finger slides the rest in (ten with the typed word itself). */
-        const val MAX_CANDIDATES = 9
+        /** The most words offered for one typed word: the bar shows three and the finger slides the rest in (twelve with the typed word itself). */
+        const val MAX_CANDIDATES = 11
         const val CONFIDENCE = 0.8      // a fix must hold this share of the probability among the fixes to be applied without asking
         const val RECENT = 0.8          // a word typed a moment ago is likelier to be typed again (names, the topic of the talk)
         const val CLASS = 0.5           // weight of the "does the ending fit the word before" signal

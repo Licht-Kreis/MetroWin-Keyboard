@@ -40,6 +40,7 @@ class TypingTestActivity : AppCompatActivity() {
         result = MetroUi.label(this, "", 20f, MetroUi.fg(this), Fonts.semibold(this)).apply { setPadding(0, dp(16f).toInt(), 0, 0) }
         root.addView(result)
         setContentView(root)
+        turnstileIn(savedInstanceState)
         input.addTextChangedListener(object : TextWatcher {
             override fun afterTextChanged(s: Editable?) = changed(s.toString())
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}

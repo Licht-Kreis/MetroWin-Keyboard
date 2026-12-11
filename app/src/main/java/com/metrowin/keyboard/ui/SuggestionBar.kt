@@ -7,9 +7,11 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.os.SystemClock
 import android.text.TextPaint
 import android.text.TextUtils
 import android.view.MotionEvent
+import android.view.VelocityTracker
 import android.view.View
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
@@ -17,9 +19,6 @@ import com.metrowin.keyboard.theme.ColorMath
 import com.metrowin.keyboard.theme.KeyboardColors
 import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.ceil
-import kotlin.math.floor
-import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** What the toolbox offers. The same list feeds the quick button setting. */
@@ -53,10 +52,14 @@ data class Slot(
  * The strip above the keys, laid out like an app bar. On the left the microphone (always, if the setting is on; while dictating it
  * is the one in colour) and the three dots that open the toolbox; in the middle the suggestions (or the tools, when the toolbox is
  * open); on the right a quick button that goes straight to one tool, with a dot when something new was copied, unless the setting
- * says there is none. The middle shows three suggestions; when there are more, they come in further pages of three that the finger
- * slides in sideways, while the buttons at the two ends stay where they are. Dictation replaces the middle with "Listening…" and a
- * flat Metro waveform of what the microphone hears. A short status text (a GIF search) can take the middle too. With more than
- * three slots (emoji found by ":dog") the middle is a row that slides sideways instead. A word that replaces another one, appears or
+ * says there is none. The middle is a strip of suggestions, three of them in view: the word the keyboard is going to use, in bold, in
+ * the middle, with its neighbours either side; the finger slides the strip sideways to bring the others into view, the likeliest
+ * nearest. The strip is not locked to pages: it goes where the finger takes it and where a flick throws it, but the bold word has a
+ * notch, a shallow dip that holds the strip a little as it passes and catches it if it is slow, with a strong tick of vibration (the
+ * other words give a light one as they pass the middle). The buttons at the two ends stay where they are. Dictation replaces the
+ * middle with "Listening…" and a flat Metro waveform of what the microphone hears. A short status text (a GIF search) can take the
+ * middle too. A list in order of preference (Japanese conversions, emoji found by ":dog") is the same strip from the left, without the
+ * notch. A word that replaces another one, appears or
  * goes fades (a short cross-fade); a word that is only getting longer or shorter as it is typed changes at once.
  */
 class SuggestionBar(context: Context) : View(context) {
@@ -72,11 +75,8 @@ class SuggestionBar(context: Context) : View(context) {
     var listener: Listener? = null
     private var colors: KeyboardColors? = null
     private var slots: List<Slot?> = listOf(null, null, null)
-    private var more: List<Slot> = emptyList()   // the suggestions after the first three, in pages of three
-    private var page = 0f                        // which page is in view: 0 is the first three; between two numbers while the finger slides
-    private var pageAtDown = 0f
-    private var pressedPage = 0
-    private var pageAnim: ValueAnimator? = null
+    private var more: List<Slot> = emptyList()   // the suggestions after the first three: they go either side of the three, alternately
+    private var ranked = false                   // a list in order of preference (Japanese conversions, emoji) rather than the word and its neighbours
     private var toolsOpen = false
     private var menuButton = true             // the three dots; left out when SpaceTask is the menu
     private var micButton = false             // the microphone always there at the far left
@@ -89,8 +89,6 @@ class SuggestionBar(context: Context) : View(context) {
     private var quick: Tool? = Tool.CLIPBOARD
     private var badge = false
     private var pressedIndex = NONE
-    private var scroll = 0f
-    private var scrollAtDown = 0f
     private var downY = 0f
     private var heldFired = false
     private var collapsed = false
@@ -117,13 +115,22 @@ class SuggestionBar(context: Context) : View(context) {
 
     fun setColors(c: KeyboardColors) { if (colors == c) return; colors = c; invalidate() }
 
-    /** The three suggestions of the bar and, after them, [extra] ones that come in pages of three when the finger slides the bar. */
-    fun setSlots(s: List<Slot?>, extra: List<Slot> = emptyList()) {
+    /**
+     * The three suggestions of the bar (the one in the middle is the word the keyboard is going to use) and, after them, [extra] ones that
+     * lie either side, further out, and come into view when the finger slides the strip. With [ranked] the suggestions are a list in order of
+     * preference, from the left, and the ones in [extra] follow it.
+     */
+    fun setSlots(s: List<Slot?>, extra: List<Slot> = emptyList(), ranked: Boolean = false) {
         val old = slots
-        val moreChanged = extra != more
-        more = extra
-        if (s != old) { scroll = 0f; slots = s; beginFade(old, s) }
-        if (s != old || moreChanged) stopPageAnim(0f)
+        val changed = s != old || extra != more || ranked != this.ranked
+        more = extra; this.ranked = ranked
+        if (s != old) { slots = s; beginFade(old, s) }
+        if (changed) {
+            rebuildStrip()
+            if (width > 0) layoutStrip()
+            // New words: the strip glides back to its rest, silently (the finger is not on it, so no vibration), unless a finger is moving it.
+            if (!(fingerDown && dragging) && (flying || physics.position != 0f)) { physics.returnToRest(); startFling() }
+        }
         if (!toolsOpen) invalidate()
     }
 
@@ -210,7 +217,7 @@ class SuggestionBar(context: Context) : View(context) {
     }
 
     override fun onDetachedFromWindow() {
-        endFade(); stopVoiceAnim(); stopPageAnim(page)
+        endFade(); stopVoiceAnim(); stopStrip()
         introAnim?.let { introAnim = null; it.cancel() }; intro = 1f
         super.onDetachedFromWindow()
     }
@@ -219,7 +226,9 @@ class SuggestionBar(context: Context) : View(context) {
 
     internal fun slotsForTest() = slots
     internal fun moreForTest() = more
-    internal fun pageForTest() = page
+    internal fun stripForTest() = items.map { it.slot }
+    internal fun stripPositionForTest() = physics.position
+    internal fun stripScrollsForTest() = canScroll
     internal fun fadingForTest() = fadeAnim != null
 
     fun setStatus(text: String?) { status = text; invalidate() }
@@ -278,25 +287,152 @@ class SuggestionBar(context: Context) : View(context) {
     private fun rightWidth() = if (quick != null) buttonWidth() else 0f
     private fun middleWidth() = width - leftWidth() - rightWidth()
 
-    // --- pages ----------------------------------------------------------------------------------------------------------
+    // --- the strip ------------------------------------------------------------------------------------------------------
 
-    private fun pageCount() = if (more.isEmpty() || slots.size > 3) 1 else 1 + ceil(more.size / 3f).toInt()
-    private fun paged() = pageCount() > 1 && !toolsOpen && status == null && !voiceActive
-    private fun nearestPage() = page.roundToInt().coerceIn(0, pageCount() - 1)
+    /** One place of the strip: the suggestion in it (null: an empty one of the three of the word) and, for those three, which of them it is (for the fade). */
+    private class Item(val slot: Slot?, val primary: Int)
 
-    private fun slotAt(pg: Int, i: Int): Slot? = if (pg == 0) slots.getOrNull(i) else more.getOrNull((pg - 1) * 3 + i)
+    private var items: List<Item> = emptyList()
+    private var leftCount = 0                  // how many suggestions lie before the three places of the word
+    private var xs = FloatArray(0)             // where each item begins on the strip: 0 is the left edge of the first of the three, at rest
+    private var ws = FloatArray(0)
+    private var laidFor = -1f                  // the width of the middle that xs and ws were worked out for, and for which items
+    private var laidVersion = -1
+    private var version = 0
+    private var canScroll = false
+    private val physics = StripPhysics { tick(it) }
+    private var flying = false
+    private var lastFrame = 0L
+    private var tracker: VelocityTracker? = null
+    private var lastX = 0f
+    private var downTime = 0L
+    private var fingerDown = false
+    private var caught = false                 // this touch stopped a strip that was still moving: it is not a tap on a word
 
-    private fun stopPageAnim(to: Float) { pageAnim?.cancel(); pageAnim = null; page = to }
+    /** Where the vibration of the strip goes: (strength 0..1, milliseconds). The strong one is the bold word arriving in its notch. */
+    var haptic: ((Float, Int) -> Unit)? = null
 
-    private fun snapTo(target: Int) {
-        pageAnim?.cancel()
-        val from = page
-        pageAnim = ValueAnimator.ofFloat(from, target.toFloat()).apply {
-            duration = PAGE_MS; interpolator = DecelerateInterpolator()
-            addUpdateListener { page = it.animatedValue as Float; invalidate() }
-            start()
+    private fun flat() = ranked || slots.size > 3
+
+    /**
+     * The strip from the three suggestions and the others: the word the keyboard will use stays in the middle, and the others go either
+     * side of the three, one on the left and one on the right in turn, in the order of their likelihood, so that the likeliest are the
+     * nearest. A ranked list (and a long list of emoji) is simply in order from the left.
+     */
+    private fun rebuildStrip() {
+        val list = ArrayList<Item>()
+        if (flat()) {
+            slots.forEach { if (it != null) list += Item(it, -1) }
+            more.forEach { list += Item(it, -1) }
+            leftCount = 0
+        } else {
+            val left = ArrayList<Slot>(); val right = ArrayList<Slot>()
+            more.forEachIndexed { i, m -> if (i % 2 == 0) left += m else right += m }
+            left.asReversed().forEach { list += Item(it, -1) }
+            leftCount = left.size
+            for (k in 0..2) list += Item(slots.getOrNull(k), k)
+            right.forEach { list += Item(it, -1) }
+        }
+        items = list
+        version++
+    }
+
+    private fun bestIndex() = if (!flat() && slots.getOrNull(1)?.best == true) leftCount + 1 else -1
+
+    private fun extraWidth(s: Slot, w: Float): Float { style(s.best, s.phrase); return (paint.measureText(shown(s)) + PAD * 1.6f).coerceIn(w / 3f, w * 0.8f) }
+
+    /** Works out where each item is on the strip, and tells the physics how far it goes and where its notch is. */
+    private fun layoutStrip() {
+        val w = middleWidth()
+
+        // No usable middle area: invalidate the cached geometry and make sure no caller can mistake an old layout for a current one.
+        // drawStrip() and indexAt() also guard this case before accessing the arrays.
+        if (w <= 0f) {
+            xs = FloatArray(0)
+            ws = FloatArray(0)
+            canScroll = false
+            laidFor = -1f
+            laidVersion = -1
+            return
+        }
+
+        // Before the first setSlots() call, items is empty. The normal (non-flat)
+        // layout below reserves three primary cells and indexes xs[0..2], so it
+        // must not run until rebuildStrip() has populated those placeholder items.
+        // Also clear old physics stops so an empty strip cannot tick stale words.
+        if (items.isEmpty()) {
+            xs = FloatArray(0)
+            ws = FloatArray(0)
+            physics.configure(0f, 0f, 0f, maxOf(w / 3f, 1f), FloatArray(0), -1)
+            canScroll = false
+            laidFor = w
+            laidVersion = version
+            return
+        }
+
+        if (laidFor == w && laidVersion == version) return
+
+        laidFor = w
+        laidVersion = version
+        val n = items.size
+        xs = FloatArray(n)
+        ws = FloatArray(n)
+        val lo: Float; val hi: Float
+        if (flat()) {
+            val emojiRow = n > 0 && items.all { it.slot?.emoji == true }
+            val cell = if (emojiRow) w / 5f else w / 3f
+            var x = 0f
+            for (i in 0 until n) {
+                val s = items[i].slot
+                ws[i] = if (s == null || emojiRow) cell else { style(s.best, s.phrase); (paint.measureText(shown(s)) + PAD * 1.6f).coerceIn(cell, w * 0.9f) }
+                xs[i] = x; x += ws[i]
+            }
+            lo = 0f; hi = maxOf(0f, x - w)
+        } else {
+            val e = edges(w)
+            val l = leftCount
+            for (k in 0..2) { xs[l + k] = e[k]; ws[l + k] = e[k + 1] - e[k] }
+            var x = 0f
+            for (i in l - 1 downTo 0) { ws[i] = extraWidth(items[i].slot!!, w); x -= ws[i]; xs[i] = x }
+            lo = x
+            var rx = w
+            for (i in l + 3 until n) { ws[i] = extraWidth(items[i].slot!!, w); xs[i] = rx; rx += ws[i] }
+            hi = rx - w
+        }
+        // Each word is "in the middle" at the position that puts its middle in the middle of the bar; the bold one has the notch.
+        val stops = FloatArray(n) { xs[it] + ws[it] / 2f - w / 2f }
+        physics.configure(lo, hi, 0f, w / 3f, stops, bestIndex())
+        canScroll = hi - lo > 0.5f
+    }
+
+    private fun scrollable() = canScroll && !toolsOpen && status == null && !voiceActive && !collapsed
+
+    private fun tick(t: StripPhysics.Tick) {
+        val sink = haptic
+        when (t) {
+            StripPhysics.Tick.NOTCH -> if (sink != null) sink(0.9f, 16) else performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+            StripPhysics.Tick.ITEM -> sink?.invoke(0.17f, 6)
         }
     }
+
+    private val flingStep = object : Runnable {
+        override fun run() {
+            val now = SystemClock.elapsedRealtimeNanos()
+            val dt = ((now - lastFrame) / 1e9f).coerceIn(0f, 0.05f)
+            lastFrame = now
+            val going = physics.step(dt)
+            invalidate()
+            if (going) postOnAnimation(this) else flying = false
+        }
+    }
+
+    private fun startFling() {
+        if (flying) return
+        flying = true; lastFrame = SystemClock.elapsedRealtimeNanos()
+        postOnAnimation(flingStep)
+    }
+
+    private fun stopStrip() { removeCallbacks(flingStep); flying = false; physics.grab(); tracker?.recycle(); tracker = null }
 
     // --- drawing --------------------------------------------------------------------------------------------------------
 
@@ -346,14 +482,7 @@ class SuggestionBar(context: Context) : View(context) {
             }
             return
         }
-        if (scrolling()) { drawRow(canvas, c, x0, w); return }
-        canvas.save()
-        canvas.clipRect(x0, 0f, x0 + w, h)
-        val first = floor(page).toInt().coerceIn(0, pageCount() - 1)
-        val last = ceil(page).toInt().coerceIn(0, pageCount() - 1)
-        for (pg in first..last) drawPage(canvas, c, pg, x0 + (pg - page) * w, w)
-        canvas.restore()
-        if (pageCount() > 1) drawPageDots(canvas, c, x0, w)
+        drawStrip(canvas, c, x0, w)
     }
 
     private fun tint(c: KeyboardColors, s: Slot, alpha: Float): Int {
@@ -364,39 +493,73 @@ class SuggestionBar(context: Context) : View(context) {
         return if (a >= 0.99f) base else ColorMath.withAlpha(base, (a * 255f).toInt())
     }
 
-    /** One page of three: the first one is the suggestions of the word (with their fade), the others the further ones, in equal cells. */
-    private fun drawPage(canvas: Canvas, c: KeyboardColors, pg: Int, ox: Float, w: Float) {
+    /** The strip: each suggestion in its place, the three of the word with their fade, the words that lie beyond coming into view as it slides. */
+    private fun drawStrip(canvas: Canvas, c: KeyboardColors, x0: Float, w: Float) {
+        // The middle can temporarily have no room (for example, during a width/layout transition).
+        if (w <= 0f) return
+
+        // Always update the layout, even when the strip is empty, so StripPhysics cannot retain stale stops.
+        layoutStrip()
+        if (items.isEmpty()) return
+
+        // Never index geometry arrays unless they contain an entry for every strip item.
+        if (xs.size != items.size || ws.size != items.size) return
+
         val h = height.toFloat()
-        if (pg == 0) {
-            val e = edges(w)
-            for (i in 0 until 3) {
-                val s = slots.getOrNull(i)
-                val g = ghost[i]
-                if (s == null && g == null) continue
-                val cx = ox + (e[i] + e[i + 1]) / 2f
-                val room = e[i + 1] - e[i] - PAD
-                if (s != null && pressedIndex == i && pressedPage == 0) highlight(canvas, c, ox + e[i], ox + e[i + 1])
-                if (g != null) { val a = ghostAlpha(i); if (a > 0.01f) drawText(canvas, shown(g), cx, h / 2f, room, tint(c, g, a), g.best, g.phrase) }
-                if (s != null) { val a = curAlpha(i); if (a > 0.01f) drawText(canvas, shown(s), cx, h / 2f, room, tint(c, s, a), s.best, s.phrase) }
+        val pos = physics.position
+        canvas.save()
+        canvas.clipRect(x0, 0f, x0 + w, h)
+        for (i in items.indices) {
+            val left = x0 + xs[i] - pos
+            val right = left + ws[i]
+            if (right <= x0 || left >= x0 + w) continue
+            val item = items[i]
+            val s = item.slot
+            val g = if (item.primary >= 0) ghost[item.primary] else null
+            if (s == null && g == null) continue
+            // A word that is only partly in view is dimmer, the less of it the dimmer, so that the edge of the bar is soft.
+            val seen = ((minOf(right, x0 + w) - maxOf(left, x0)) / ws[i]).coerceIn(0f, 1f)
+            val soft = if (seen >= 0.999f) 1f else seen * seen
+            val cx = left + ws[i] / 2f
+            val room = ws[i] - PAD
+            if (s != null && pressedIndex == i) highlight(canvas, c, left, right)
+            if (g != null) { val a = ghostAlpha(item.primary) * soft; if (a > 0.01f) drawText(canvas, shown(g), cx, h / 2f, room, tint(c, g, a), g.best, g.phrase) }
+            if (s != null) {
+                val a = (if (item.primary >= 0) curAlpha(item.primary) else 1f) * soft
+                if (a > 0.01f) {
+                    if (s.emoji && flat()) drawEmoji(canvas, s.text, cx, h / 2f, ColorMath.withAlpha(c.text, (a * 255f).toInt()))
+                    else drawText(canvas, shown(s), cx, h / 2f, room, tint(c, s, a), s.best, s.phrase)
+                }
             }
-            return
         }
-        val cell = w / 3f
-        for (i in 0 until 3) {
-            val s = slotAt(pg, i) ?: continue
-            if (pressedIndex == i && pressedPage == pg) highlight(canvas, c, ox + cell * i, ox + cell * (i + 1))
-            drawText(canvas, shown(s), ox + cell * i + cell / 2f, h / 2f, cell - PAD, tint(c, s, 1f), s.best, s.phrase)
-        }
+        canvas.restore()
+        if (canScroll && items.size <= 14) drawStripDots(canvas, c, x0, w)
     }
 
-    /** Small dots under the words, one per page: a quiet hint that the bar has more to show. */
-    private fun drawPageDots(canvas: Canvas, c: KeyboardColors, x0: Float, w: Float) {
-        val n = pageCount()
+    /** Small dots under the words, one for each, the ones near the middle brighter: where the strip is, and that there is more of it. The bold word's is in colour. */
+    private fun drawStripDots(canvas: Canvas, c: KeyboardColors, x0: Float, w: Float) {
+        val n = items.size
+        if (n == 0 || xs.size != n || ws.size != n || w <= 0f) return
+
         val r = dp(1.5f); val step = dp(8f)
         val cx = x0 + w / 2f - (n - 1) * step / 2f
         val cy = height - dp(4f)
-        val now = nearestPage()
-        for (i in 0 until n) { fill.color = ColorMath.withAlpha(c.text, if (i == now) 0xAA else 0x44); canvas.drawCircle(cx + i * step, cy, r, fill) }
+        val mid = physics.position + w / 2f
+        val best = bestIndex()
+        for (i in 0 until n) {
+            val near = (1f - abs(xs[i] + ws[i] / 2f - mid) / (w / 3f)).coerceIn(0f, 1f)
+            if (i == best) { fill.color = ColorMath.withAlpha(c.accent, (0x66 + 0x99 * near).toInt()); canvas.drawCircle(cx + i * step, cy, r * 1.4f, fill) }
+            else { fill.color = ColorMath.withAlpha(c.text, (0x33 + 0x77 * near).toInt()); canvas.drawCircle(cx + i * step, cy, r, fill) }
+        }
+    }
+
+    private fun drawEmoji(canvas: Canvas, text: String, cx: Float, cy: Float, color: Int) {
+        paint.color = color
+        paint.typeface = Fonts.regular(context)
+        paint.textSkewX = 0f
+        paint.textSize = height * 0.52f
+        val m = paint.fontMetrics
+        canvas.drawText(text, cx, cy - (m.ascent + m.descent) / 2f, paint)
     }
 
     /** "Listening" with three dots that pulse one after the other, and the flat bars of what the microphone hears. */
@@ -434,30 +597,6 @@ class SuggestionBar(context: Context) : View(context) {
             fill.color = ColorMath.withAlpha(c.accent, ((if (heard > 0f) 1f else 0.5f) * older * 255f).toInt())
             canvas.drawRect(start + i * step, h / 2f - bh / 2f, start + i * step + bar, h / 2f + bh / 2f, fill)
         }
-    }
-
-    private fun scrolling() = slots.size > 3 && !toolsOpen && status == null && !voiceActive
-
-    private fun rowCell(w: Float) = w / 5f
-    private fun maxScroll(w: Float) = maxOf(0f, slots.size * rowCell(w) - w)
-
-    /** The slots as a row of equal cells, five in view, that slides sideways. */
-    private fun drawRow(canvas: Canvas, c: KeyboardColors, x0: Float, w: Float) {
-        val cell = rowCell(w)
-        canvas.save()
-        canvas.clipRect(x0, 0f, x0 + w, height.toFloat())
-        paint.color = c.text
-        paint.typeface = Fonts.regular(context)
-        paint.textSkewX = 0f
-        paint.textSize = height * 0.52f
-        val m = paint.fontMetrics
-        slots.forEachIndexed { i, s ->
-            val left = x0 + i * cell - scroll
-            if (s == null || left + cell < x0 || left > x0 + w) return@forEachIndexed
-            if (pressedIndex == i) highlight(canvas, c, left, left + cell)
-            canvas.drawText(s.text, left + cell / 2f, height / 2f - (m.ascent + m.descent) / 2f, paint)
-        }
-        canvas.restore()
     }
 
     private fun shown(s: Slot) = when { s.undo -> "↶ ${s.text}"; s.otp -> "🔑 ${s.text}"; s.translated -> "→ ${s.text}"; s.literal -> "“${s.text}”"; s.phrase -> s.text + " …"; else -> s.text }
@@ -510,16 +649,30 @@ class SuggestionBar(context: Context) : View(context) {
         if (quick != null && x > width - bw) return QUICK
         val lw = leftWidth()
         val w = middleWidth()
-        if (scrolling()) return ((x - lw + scroll) / rowCell(w)).toInt().coerceIn(0, slots.size - 1)
-        if (toolsOpen && status == null) return ((x - lw) / (w / tools.size)).toInt().coerceIn(0, tools.size - 1)
-        if (nearestPage() > 0) return ((x - lw) / (w / 3f)).toInt().coerceIn(0, 2)
-        val e = edges(w)
-        return (0..2).firstOrNull { x - lw < e[it + 1] } ?: 2
+
+        // There is no valid hit target if the middle has no usable width.
+        if (w <= 0f) return NONE
+
+        if (toolsOpen && status == null) {
+            val toolCount = tools.size
+            if (toolCount == 0) return NONE
+            return ((x - lw) / (w / toolCount)).toInt().coerceIn(0, toolCount - 1)
+        }
+
+        if (items.isEmpty()) return NONE
+
+        layoutStrip()
+
+        // Match drawStrip(): do not index geometry until the layout has one entry per item.
+        if (xs.size != items.size || ws.size != items.size) return NONE
+
+        val at = x - lw + physics.position
+        return items.indices.firstOrNull { at >= xs[it] && at < xs[it] + ws[it] } ?: NONE
     }
 
     private fun held() {
         if (pressedIndex < 0 || dragging || toolsOpen || status != null || voiceActive) return
-        val s = slotAt(pressedPage, pressedIndex) ?: return
+        val s = items.getOrNull(pressedIndex)?.slot ?: return
         heldFired = true
         performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
         listener?.onSlotLong(s)
@@ -529,13 +682,17 @@ class SuggestionBar(context: Context) : View(context) {
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                pageAnim?.cancel(); pageAnim = null
-                pressedPage = nearestPage(); pageAtDown = page
-                pressedIndex = if (collapsed) NONE else indexAt(e.x); downX = e.x; downY = e.y; scrollAtDown = scroll; dragging = false; heldFired = false
+                // A finger on a strip that is still moving stops it where it is.
+                caught = flying
+                removeCallbacks(flingStep); flying = false; physics.grab()
+                tracker?.recycle(); tracker = VelocityTracker.obtain().also { it.addMovement(e) }
+                fingerDown = true; downTime = e.eventTime
+                pressedIndex = if (collapsed) NONE else indexAt(e.x); downX = e.x; lastX = e.x; downY = e.y; dragging = false; heldFired = false
                 removeCallbacks(hold); if (pressedIndex >= 0) postDelayed(hold, 450)
                 invalidate()
             }
             MotionEvent.ACTION_MOVE -> {
+                tracker?.addMovement(e)
                 val dy = e.y - downY
                 // A slide down folds the bar to a thin handle, a slide up brings it back.
                 if (!dragging && abs(dy) > slop * 3 && abs(dy) > abs(e.x - downX)) {
@@ -543,40 +700,41 @@ class SuggestionBar(context: Context) : View(context) {
                     collapse(dy > 0); return true
                 }
                 if (collapsed) return true
-                if (scrolling() && (dragging || (pressedIndex >= 0 && abs(e.x - downX) > slop))) {
+                if (scrollable() && (dragging || (pressedIndex >= 0 && abs(e.x - downX) > slop))) {
+                    // The finger slides the strip; the buttons at the ends do not move. The strip starts from where the finger is, not from where it went down.
                     removeCallbacks(hold)
-                    dragging = true; pressedIndex = NONE
-                    scroll = (scrollAtDown - (e.x - downX)).coerceIn(0f, maxScroll(middleWidth()))
-                    invalidate()
-                } else if (paged() && (dragging || (pressedIndex >= 0 && abs(e.x - downX) > slop))) {
-                    // The finger slides the pages; the buttons at the ends do not move.
-                    dragging = true; pressedIndex = NONE
-                    page = (pageAtDown - (e.x - downX) / middleWidth()).coerceIn(0f, (pageCount() - 1).toFloat())
+                    if (!dragging) { dragging = true; pressedIndex = NONE; lastX = e.x }
+                    physics.drag(e.x - lastX, (e.eventTime - downTime).toFloat())
+                    lastX = e.x
                     invalidate()
                 } else if (indexAt(e.x) != pressedIndex) { removeCallbacks(hold); pressedIndex = NONE; invalidate() }
             }
             MotionEvent.ACTION_UP -> {
                 removeCallbacks(hold)
+                fingerDown = false
                 if (collapsed) { if (!dragging) collapse(false); dragging = false; return true }
                 val i = indexAt(e.x)
-                if (dragging && paged()) {
-                    // A short slide is enough to turn the page; a tiny one comes back.
-                    val moved = page - pageAtDown
-                    val from = pageAtDown.roundToInt()
-                    snapTo((if (moved > PAGE_TURN) from + 1 else if (moved < -PAGE_TURN) from - 1 else from).coerceIn(0, pageCount() - 1))
+                if (dragging && scrollable()) {
+                    // Let go: the strip goes on at the speed of the finger, and the notch may catch it.
+                    tracker?.let { it.addMovement(e); it.computeCurrentVelocity(1000, StripPhysics.MAX_FLING) }
+                    physics.release(tracker?.xVelocity ?: 0f)
+                    startFling()
                 } else if (!dragging && !heldFired && i == pressedIndex) when {
                     i == MIC -> listener?.onTool(Tool.MIC)
                     i == LEFT -> toggleTools()
                     i == QUICK -> quick?.let { listener?.onTool(it) }
                     voiceActive || status != null -> listener?.onStatusTap()
                     toolsOpen -> listener?.onTool(tools[i])
-                    else -> slotAt(pressedPage, i)?.let { listener?.onSlot(it) }
+                    else -> if (!caught) items.getOrNull(i)?.slot?.let { listener?.onSlot(it) }
                 }
+                tracker?.recycle(); tracker = null
                 pressedIndex = NONE; invalidate()
             }
             MotionEvent.ACTION_CANCEL -> {
                 removeCallbacks(hold)
-                if (dragging && paged()) snapTo(pageAtDown.roundToInt().coerceIn(0, pageCount() - 1))
+                fingerDown = false
+                if (dragging && scrollable()) { physics.release(0f); startFling() }
+                tracker?.recycle(); tracker = null
                 pressedIndex = NONE; invalidate()
             }
         }
@@ -587,7 +745,6 @@ class SuggestionBar(context: Context) : View(context) {
     private companion object {
         const val NONE = -9; const val LEFT = -1; const val QUICK = -2; const val MIC = -3
         const val MIN_SCALE = 0.55f; const val FADE_MS = 140L
-        const val PAGE_MS = 170L; const val PAGE_TURN = 0.12f
         const val INTRO_MS = 320L; const val INTRO_DELAY_MS = 140L
         const val LEVELS = 30; const val HEARD = 0.14f
     }

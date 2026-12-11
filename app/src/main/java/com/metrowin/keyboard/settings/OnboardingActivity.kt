@@ -59,6 +59,7 @@ class OnboardingActivity : AppCompatActivity() {
         holder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(ScrollView(this).apply { addView(holder) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         setContentView(root)
+        turnstileIn(savedInstanceState)
         MetroUi.applyInsets(root)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() { if (step.ordinal == 0) finish() else go(Step.entries[step.ordinal - 1]) }

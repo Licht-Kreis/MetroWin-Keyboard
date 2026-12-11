@@ -65,6 +65,8 @@ abstract class BaseFragment(private val xml: Int, private val title: Int) : Pref
     protected val app get() = KeyboardApp.of(requireContext())
     private val io = Executors.newSingleThreadExecutor()
 
+    override fun onCreateAnimator(transit: Int, enter: Boolean, nextAnim: Int): android.animation.Animator? = Turnstile.forFragment(context, transit, enter)
+
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         setPreferencesFromResource(xml, rootKey)
         setup()
@@ -312,7 +314,56 @@ class SizeFragment : BaseFragment(R.xml.prefs_size, R.string.screen_size) {
     override fun onStop() { app.prefs.sp.unregisterOnSharedPreferenceChangeListener(listener); super.onStop() }
 }
 
-class TypingFragment : BaseFragment(R.xml.prefs_typing, R.string.screen_typing) { override fun setup() {} }
+class TypingFragment : BaseFragment(R.xml.prefs_typing, R.string.screen_typing) {
+    private val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == K.STICK || key == K.STICK_SYNC || key == K.STICK_COLOR) refreshStickColor()
+    }
+
+    override fun setup() {
+        click("stick_color_pick") { showStickColorDialog() }
+        refreshStickColor()
+    }
+
+    /** The colour of the stick can be chosen only when the stick is on and does not follow the accent; the entry shows the colour it has. */
+    private fun refreshStickColor() {
+        val pick = findPreference<androidx.preference.Preference>("stick_color_pick") ?: return
+        val p = app.prefs
+        pick.isEnabled = p.stick && !p.stickSync
+        pick.summary = when {
+            p.stickSync || p.stickColor == 0 -> getString(R.string.stick_color_same)
+            else -> String.format("#%06X", p.stickColor and 0xFFFFFF)
+        }
+    }
+
+    private fun showStickColorDialog() {
+        val ctx = requireContext()
+        val d = ctx.resources.displayMetrics.density
+        val grid = GridLayout(ctx).apply { columnCount = 5; setPadding((16 * d).toInt(), (12 * d).toInt(), (16 * d).toInt(), 0) }
+        val dialog = AlertDialog.Builder(ctx).setTitle(R.string.stick_color_dialog_title).setView(grid)
+            .setNeutralButton(R.string.accent_custom, null).setNegativeButton(R.string.cancel, null).create()
+        Accents.metro.forEach { color ->
+            val dot = android.view.View(ctx).apply {
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
+                setOnClickListener { app.prefs.sp.edit().putInt(K.STICK_COLOR, color or 0xFF000000.toInt()).apply(); dialog.dismiss() }
+            }
+            grid.addView(dot, GridLayout.LayoutParams().apply { width = (44 * d).toInt(); height = (44 * d).toInt(); setMargins((5 * d).toInt(), (5 * d).toInt(), (5 * d).toInt(), (5 * d).toInt()) })
+        }
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                val input = EditText(ctx).apply { hint = getString(R.string.accent_custom_hint); setSingleLine() }
+                AlertDialog.Builder(ctx).setTitle(R.string.accent_custom).setView(input)
+                    .setPositiveButton(R.string.ok) { _, _ ->
+                        val parsed = runCatching { Color.parseColor(input.text.toString().trim().let { if (it.startsWith("#")) it else "#$it" }) }.getOrNull()
+                        if (parsed == null) toast(R.string.accent_invalid) else { app.prefs.sp.edit().putInt(K.STICK_COLOR, parsed or 0xFF000000.toInt()).apply(); dialog.dismiss() }
+                    }.setNegativeButton(R.string.cancel, null).show()
+            }
+        }
+        dialog.show()
+    }
+
+    override fun onStart() { super.onStart(); app.prefs.sp.registerOnSharedPreferenceChangeListener(listener); refreshStickColor() }
+    override fun onStop() { app.prefs.sp.unregisterOnSharedPreferenceChangeListener(listener); super.onStop() }
+}
 
 class SuggestionsFragment : BaseFragment(R.xml.prefs_suggestions, R.string.screen_suggestions) {
     private val contactsAsk = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }

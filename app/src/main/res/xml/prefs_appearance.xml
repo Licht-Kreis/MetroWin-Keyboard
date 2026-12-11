@@ -7,6 +7,7 @@
     <SwitchPreferenceCompat android:key="dynamic_color" android:title="@string/pref_dynamic_title" android:summary="@string/pref_dynamic_summary" android:defaultValue="true" />
     <SwitchPreferenceCompat android:key="oled_black" android:title="@string/pref_oled_title" android:summary="@string/pref_oled_summary" android:defaultValue="false" />
     <SwitchPreferenceCompat android:key="turnstile" android:title="@string/pref_turnstile_title" android:summary="@string/pref_turnstile_summary" android:defaultValue="false" />
+    <SwitchPreferenceCompat android:key="settings_anim" android:title="@string/pref_settings_anim_title" android:summary="@string/pref_settings_anim_summary" android:defaultValue="true" />
     <PreferenceCategory android:title="@string/cat_picture">
         <SwitchPreferenceCompat android:key="image_background" android:title="@string/pref_image_bg_title" android:summary="@string/pref_image_bg_summary" android:defaultValue="false" />
         <Preference android:key="image_pick" android:title="@string/pref_image_pick_title" android:summary="@string/pref_image_pick_summary" />

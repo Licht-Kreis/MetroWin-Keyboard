@@ -28,5 +28,6 @@ class TestActivity : AppCompatActivity() {
             requestFocus()
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
+        turnstileIn(savedInstanceState)
         MetroUi.applyInsets(root)    }
 }

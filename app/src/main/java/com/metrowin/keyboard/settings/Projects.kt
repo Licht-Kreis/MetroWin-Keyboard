@@ -21,7 +21,7 @@ import com.metrowin.keyboard.ui.dp
  * Where to find the author: the main profile on GitHub and the organisation this keyboard lives in. Each is a Metro tile with its
  * initial, a line about it and a button that opens the page.
  */
-class ProjectsFragment : Fragment() {
+class ProjectsFragment : TurnstileFragment() {
     private class Place(val initial: String, val title: Int, val text: Int, val url: String)
 
     private val places = listOf(

@@ -442,21 +442,23 @@ class ImeTest {
         assertEquals("ka", text)
     }
 
-    // --- more suggestions in pages ---------------------------------------------------------------------------------------
+    // --- more suggestions on the strip -----------------------------------------------------------------------------------
 
-    @Test fun moreThanThreeSuggestionsWaitInPages() {
+    @Test fun moreThanThreeSuggestionsWaitOnTheStrip() {
         type("ca")
         val bar = ime.suggestionBar!!
         val more = bar.moreForTest()
         assertTrue("more: $more", more.isNotEmpty())
-        assertTrue(more.size <= 7)
-        // Ten at most in all, and none twice.
+        assertTrue(more.size <= 9)
+        // Twelve at most in all, and none twice.
         val all = bar.slotsForTest().filterNotNull() + more
-        assertTrue(all.size <= 10)
+        assertTrue(all.size <= 12)
         assertEquals(all.size, all.map { it.text.lowercase() }.toSet().size)
+        // They are all on the strip, the three of the word in the middle of it.
+        assertEquals(all.size, bar.stripForTest().count { it != null })
     }
 
-    @Test fun theSettingTurnsThePagesOff() {
+    @Test fun theSettingTurnsTheMoreSuggestionsOff() {
         app.prefs.putBoolean(K.MORE_SUGGESTIONS, false)
         start()
         type("ca")

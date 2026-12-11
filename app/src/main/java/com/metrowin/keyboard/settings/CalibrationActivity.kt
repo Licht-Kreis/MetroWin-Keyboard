@@ -63,6 +63,7 @@ class CalibrationActivity : AppCompatActivity() {
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24f).toInt(), dp(12f).toInt(), dp(24f).toInt(), dp(12f).toInt()) }
         root.addView(android.widget.ScrollView(this).apply { addView(body) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
+        turnstileIn(savedInstanceState)
         MetroUi.applyInsets(root)
         start(fresh = true)
     }

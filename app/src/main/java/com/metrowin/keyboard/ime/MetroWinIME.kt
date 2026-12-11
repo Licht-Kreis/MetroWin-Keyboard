@@ -74,6 +74,7 @@ import com.metrowin.keyboard.ui.Icon
 import com.metrowin.keyboard.ui.ImageLoader
 import com.metrowin.keyboard.ui.KeyboardListener
 import com.metrowin.keyboard.ui.TaskItem
+import com.metrowin.keyboard.ui.TaskLanguage
 import com.metrowin.keyboard.ui.KeyboardView
 import com.metrowin.keyboard.ui.Slot
 import com.metrowin.keyboard.ui.SuggestionBar
@@ -85,7 +86,7 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 /** The most suggestions the bar holds: three in view and, with the setting on, up to seven more in pages the finger slides in. */
-private const val MAX_SLOTS = 10
+private const val MAX_SLOTS = 12     // the strip of suggestions: four sets of three
 
 private const val TURNSTILE_FIRST_MS = 260L
 private const val TURNSTILE_PAGE_MS = 190L
@@ -236,7 +237,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     override fun onCreateInputView(): View {
         val ctx = this
         val kb = KeyboardView(ctx).also { it.listener = this }
-        val bar = SuggestionBar(ctx).also { it.listener = this }
+        val bar = SuggestionBar(ctx).also { it.listener = this; it.haptic = { strength, ms -> feedback.pulse(strength, ms) } }
         emojiResults = EmojiResults(ctx).also { it.onPick = { e -> emojiListener.onEmoji(e) } }
         clipResults = ClipResults(ctx).also { it.onPick = { item -> clipListener2.onPaste(item); exitMini() } }
         miniField = MiniField(ctx)
@@ -467,6 +468,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         kb.setWantTouch(predictionOn && prefs.smartCorrect)
         kb.setWantLive(prefs.calibLive && prefs.calibOn)
         applyTouchModel(kb, land); kb.setHoldSymbolsEmoji(prefs.symbolsHoldEmoji); kb.setSpaceTask(spaceTaskItems()); bar?.setMenuButton(!prefs.spaceTask)
+        kb.setStick(prefs.stick, prefs.stickSide == "right", if (prefs.stickSync) 0 else prefs.stickColor)
         kb.setBehavior(prefs.longPressSymbols, prefs.longPressMs, prefs.swipe && field == Field.TEXT && !currentLayout().romaji, prefs.spaceCursor, prefs.keyHints, prefs.keyPreview)
         bar?.setFade(prefs.suggestFade); bar?.setQuickTool(Tool.quickFrom(prefs.quickTool)); bar?.setBadge(clipBadge && Tool.quickFrom(prefs.quickTool) == Tool.CLIPBOARD)
         bar?.setMicButton(prefs.micButton); bar?.setVoiceLabel(voiceLabelText())
@@ -503,6 +505,8 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         val multi = (several || (Build.VERSION.SDK_INT >= 28 && shouldOfferSwitchingToNextInputMethod())) && prefs.languageKey
         val variant = when (field) { Field.EMAIL -> "email"; Field.URI -> "url"; else -> "text" }
         val split = isSplit()
+        // The languages in use, for the row above the globe of the SpaceTask menu (and which one is in use now).
+        kb.setSpaceLanguages(spaceLanguages(), layout.id)
         // The keys are built again only when something that shapes them changed (every setting change comes through here).
         val sig = "$page|${layout.hashCode()}|${numberRowOn()}|${prefs.keyHints}|$multi|${prefs.emojiKey}|${prefs.arrangement}|$variant|${prefs.bottomSwap}|${field == Field.PHONE}|$split"
         // The gap can change without the keys changing, so the halves are set whether or not the page is built again.
@@ -648,6 +652,23 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         repeat(kotlin.math.abs(steps)) { if (select) sendCombo(code, KeyEvent.META_SHIFT_ON) else sendDownUpKeyEvents(code) }
     }
 
+    // --- the pointing stick -----------------------------------------------------------------------------------------
+
+    override fun onStickEngaged(on: Boolean) { if (on) finishWord(false) }
+
+    override fun onStickMove(dx: Int, dy: Int, select: Boolean) {
+        fun key(code: Int) { if (select) sendCombo(code, KeyEvent.META_SHIFT_ON) else sendDownUpKeyEvents(code) }
+        if (dx != 0) repeat(kotlin.math.abs(dx)) { key(if (dx > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT) }
+        if (dy != 0) {
+            val multiLine = (currentInputEditorInfo?.inputType ?: 0) and InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0
+            // In a field of one line the arrows up and down can take the focus to another field: there a pull up goes to the start, down to the end.
+            if (multiLine) repeat(kotlin.math.abs(dy)) { key(if (dy > 0) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP) }
+            else key(if (dy > 0) KeyEvent.KEYCODE_MOVE_END else KeyEvent.KEYCODE_MOVE_HOME)
+        }
+    }
+
+    override fun onPulse(strength: Float, ms: Int) = feedback.pulse(strength, ms)
+
     override fun onLanguageLongPress() { (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker() }
 
     override fun onBackspaceSlide(words: Int) {
@@ -770,6 +791,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
             b.setSlots(
                 (0 until 3).map { i -> list.getOrNull(i)?.let { Slot(it.text, best = i == 0, span = it.span) } },
                 if (prefs.moreSuggestions) list.drop(3).map { Slot(it.text, span = it.span) } else emptyList(),
+                ranked = true,       // the conversions are in order from the left: the first is the one space takes
             )
         }
         val ja = app.ja
@@ -1417,6 +1439,18 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
             add(TaskItem("help", Icon.HELP, getString(R.string.st_help)))
             add(TaskItem("settings", Icon.SETTINGS, getString(R.string.st_settings)))
         }
+    }
+
+    /** The languages in use as buttons: the name itself when it is short (日本語), the language code otherwise (EN, IT). None when there is only one. */
+    private fun spaceLanguages(): List<TaskLanguage> {
+        val all = activeLayouts()
+        if (all.size < 2) return emptyList()
+        return all.map { l -> TaskLanguage(l.id, if (l.name.codePointCount(0, l.name.length) <= 3) l.name else l.locale.language.uppercase(), l.name) }
+    }
+
+    override fun onSpaceLanguage(id: String) {
+        val layout = activeLayouts().firstOrNull { it.id == id } ?: return
+        if (layout.id != currentLayout().id) setLanguage(layout)
     }
 
     override fun onSpaceTask(id: String) {
