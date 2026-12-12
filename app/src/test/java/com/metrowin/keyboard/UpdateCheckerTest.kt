@@ -1,6 +1,7 @@
 package com.metrowin.keyboard
 
 import com.metrowin.keyboard.update.Changelog
+import com.metrowin.keyboard.update.Integrity
 import com.metrowin.keyboard.update.Release
 import com.metrowin.keyboard.update.Repo
 import com.metrowin.keyboard.update.UpdateChecker
@@ -45,11 +46,11 @@ class UpdateCheckerTest {
     }
 
     @Test fun onlyAddressesOfThisRepositoryAreAsked() {
-        assertTrue(Repo.isOurs(Repo.LATEST)); assertTrue(Repo.isOurs(Repo.DOWNLOADS + "v1/a.apk")); assertTrue(Repo.isOurs(Repo.RAW + "v1/CHANGELOG.md"))
+        assertTrue(Repo.isOurs(Repo.LATEST)); assertTrue(Repo.isOurs(Repo.RELEASES)); assertTrue(Repo.isOurs(Repo.DOWNLOADS + "v1/a.apk")); assertTrue(Repo.isOurs(Repo.RAW + "v1/CHANGELOG.md"))
         for (bad in listOf(
             "https://api.github.com/repos/someone-else/other/releases/latest", "http://api.github.com/repos/${Repo.OWNER}/${Repo.NAME}/releases/latest",
             "https://evil.example/", Repo.RAW + "../../evil/x/main/a", Repo.DOWNLOADS + "v1/%2e%2e/x", "https://github.com/${Repo.OWNER}/${Repo.NAME}-fork/releases/download/v1/a.apk",
-            Repo.DOWNLOADS + "v1/a.apk@evil.example", Repo.LATEST + "?x=1 ",
+            Repo.DOWNLOADS + "v1/a.apk@evil.example", Repo.LATEST + "?x=1 ", Repo.RELEASES + "&x=1", "https://api.github.com/repos/someone-else/other/releases?per_page=30",
         )) assertFalse(bad, Repo.isOurs(bad))
     }
 
@@ -85,9 +86,9 @@ class UpdateCheckerTest {
     }
 
     @Test fun anUpdateCarriesTheChangelogOrFallsBackToTheReleaseText() {
-        val withLog = UpdateChecker { if (it == Repo.LATEST) release() else md }.newerThan("26.1S")!!
+        val withLog = UpdateChecker { if (it == Repo.RELEASES) release() else md }.newerThan("26.1S")!!
         assertTrue(withLog.notes.startsWith("26.2S"))
-        val without = UpdateChecker { if (it == Repo.LATEST) release() else throw java.io.IOException("404") }.newerThan("26.1S")!!
+        val without = UpdateChecker { if (it == Repo.RELEASES) release() else throw java.io.IOException("404") }.newerThan("26.1S")!!
         assertEquals("Auto notes", without.notes)
         assertNull(UpdateChecker { release() }.newerThan("26.2S"))
     }
@@ -97,5 +98,93 @@ class UpdateCheckerTest {
         assertEquals("abcdef0123", UpdateChecker.checksumOf(sums, "MetroWinKeyboard-26.2S.apk"))
         assertNull(UpdateChecker.checksumOf(sums, "MetroWinKeyboard-26.3S.apk"))
         assertEquals("aa", UpdateChecker.checksumOf("aa *file.apk", "file.apk"))
+    }
+
+    // --- the releases as this fork publishes them -------------------------------------------------------------------------
+
+    private val digest = "15c1c23ecc5d74eb8e81eb7de5873750c1e511483a4c88345ab0885b7e9eb526"
+
+    /** A release as GitHub lists it for this fork: the file is "MetroWin-Keyboard-LightCircle-<version>-release.apk", there is no SHA256SUMS, and GitHub states the digest. */
+    private fun fork(version: String, date: String = "2026-12-10", prerelease: Boolean = false, draft: Boolean = false, assets: List<String>? = null): String {
+        val tag = "v$version"
+        val files = (assets ?: listOf("MetroWin-Keyboard-LightCircle-$version-release.apk")).joinToString(",") {
+            """{"name":"$it","browser_download_url":"${Repo.DOWNLOADS}$tag/$it","size":9876543,"digest":"sha256:$digest"}"""
+        }
+        return """{"tag_name":"$tag","name":"MetroWin Keyboard LightCircle $version","draft":$draft,"prerelease":$prerelease,"published_at":"${date}T10:00:00Z","body":"notes of $version","assets":[$files]}"""
+    }
+
+    private fun list(vararg releases: String) = releases.joinToString(",", "[", "]")
+
+    @Test fun theForksOwnFileNamesAreRecognised() {
+        val r = UpdateChecker { list(fork("26.12.10-lc.1")) }.latest()!!
+        assertEquals("26.12.10-lc.1", r.version); assertEquals("v26.12.10-lc.1", r.tag)
+        assertEquals("MetroWin-Keyboard-LightCircle-26.12.10-lc.1-release.apk", r.apkName)
+        assertNull("this fork publishes no SHA256SUMS", r.sumsUrl)
+        assertEquals("GitHub's digest of the file is kept", digest, r.sha256)
+        assertEquals(r, Release.fromJson(r.toJson()))
+    }
+
+    @Test fun twoTagsOnOneCommitCannotHideTheNewerOne() {
+        // GitHub's "latest" can be the older of the two (same commit, same date); the list has both, in either order.
+        val older = fork("26.12.09-lc.1", "2026-12-09"); val newer = fork("26.12.10-lc.1")
+        for (order in listOf(list(newer, older), list(older, newer))) {
+            val c = UpdateChecker { order }.inspect("26.12.09-lc.1")
+            assertEquals("26.12.10-lc.1", c.newer!!.version); assertEquals("26.12.10-lc.1", c.newest); assertNull(c.withoutFile)
+        }
+        assertNull("nothing newer than the newest", UpdateChecker { list(fork("26.12.10-lc.1"), fork("26.12.09-lc.1")) }.inspect("26.12.10-lc.1").newer)
+    }
+
+    @Test fun theHighestVersionWinsNotTheOrderOrTheDate() {
+        val c = UpdateChecker { list(fork("26.12.06-lc.1", "2026-12-11"), fork("26.12.10-lc.2", "2026-12-01"), fork("26.12.10-lc.1")) }.inspect("26.12.05-lc.1")
+        assertEquals("26.12.10-lc.2", c.newer!!.version)
+        assertEquals("a second release of the same day is newer than the first", listOf("26.12.10-lc.2", "26.12.10-lc.1", "26.12.06-lc.1"), UpdateChecker { list(fork("26.12.06-lc.1"), fork("26.12.10-lc.1"), fork("26.12.10-lc.2")) }.releases().map { it.version })
+    }
+
+    @Test fun draftsAndPreReleasesAreNeverOffered() {
+        val c = UpdateChecker { list(fork("26.12.11-lc.1", prerelease = true), fork("26.12.12-lc.1", draft = true), fork("26.12.10-lc.1")) }.inspect("26.12.09-lc.1")
+        assertEquals("26.12.10-lc.1", c.newer!!.version); assertEquals("26.12.10-lc.1", c.newest)
+    }
+
+    @Test fun aNewerReleaseWithoutAKeyboardFileIsReportedAndNotMistakenForUpToDate() {
+        val c = UpdateChecker { list(fork("26.12.11-lc.1", assets = listOf("notes.txt", "source.zip")), fork("26.12.09-lc.1", "2026-12-09")) }.inspect("26.12.09-lc.1")
+        assertNull(c.newer); assertEquals("26.12.11-lc.1", c.withoutFile); assertEquals("26.12.11-lc.1", c.newest)
+        // ... while an older file is not offered as an update to a newer install.
+        assertNull(UpdateChecker { list(fork("26.12.09-lc.1")) }.inspect("26.12.10-lc.1").withoutFile)
+        // And the older release that does have a file is offered when it is newer than the install.
+        val older = UpdateChecker { list(fork("26.12.11-lc.1", assets = listOf("x.zip")), fork("26.12.10-lc.1")) }.inspect("26.12.09-lc.1")
+        assertEquals("26.12.10-lc.1", older.newer!!.version); assertEquals("26.12.11-lc.1", older.withoutFile)
+    }
+
+    @Test fun debugUnsignedAndTestBuildsAreNotKeyboardsToInstall() {
+        val names = listOf("MetroWin-Keyboard-LightCircle-26.12.10-lc.1-debug.apk", "app-release-unsigned.apk", "app-debug-androidTest.apk")
+        assertNull(UpdateChecker { list(fork("26.12.10-lc.1", assets = names)) }.latest())
+        val r = UpdateChecker { list(fork("26.12.10-lc.1", assets = names + listOf("other.apk", "MetroWin-Keyboard-LightCircle-26.12.10-lc.1-release.apk"))) }.latest()!!
+        assertEquals("the release build named like the app wins", "MetroWin-Keyboard-LightCircle-26.12.10-lc.1-release.apk", r.apkName)
+        assertEquals("an apk of another name is still taken when it is the only one", "x.apk", UpdateChecker { list(fork("26.12.10-lc.1", assets = listOf("x.apk"))) }.latest()!!.apkName)
+        assertEquals("the inherited naming still works", "MetroWinKeyboard-26.2S.apk", UpdateChecker { release() }.latest()!!.apkName)
+    }
+
+    @Test fun aBadDigestIsIgnoredAndAMissingOneIsFine() {
+        val noDigest = """[{"tag_name":"v1.2","draft":false,"prerelease":false,"assets":[{"name":"a.apk","browser_download_url":"${Repo.DOWNLOADS}v1.2/a.apk","size":5}]}]"""
+        assertNull(UpdateChecker { noDigest }.latest()!!.sha256)
+        val bad = noDigest.replace("\"size\":5", "\"size\":5,\"digest\":\"sha256:zzzz\"")
+        assertNull(UpdateChecker { bad }.latest()!!.sha256)
+    }
+
+    @Test fun anErrorBodyOrAnEmptyListIsNothingAndNotACrash() {
+        assertNull(UpdateChecker { """{"message":"API rate limit exceeded","documentation_url":"x"}""" }.latest())
+        assertNull(UpdateChecker { "[]" }.latest())
+        val c = UpdateChecker { "[]" }.inspect("26.12.09-lc.1")
+        assertNull(c.newest); assertNull(c.newer); assertNull(c.withoutFile)
+    }
+
+    @Test fun aDownloadIsCheckedAgainstTheDigestAndTheSumsWhicheverThereAre() {
+        assertTrue("no check at all is left to Android's signature", Integrity.matches("ab12", null, null, "a.apk"))
+        assertTrue(Integrity.matches("AB12", "ab12", null, "a.apk"))
+        assertFalse(Integrity.matches("ab12", "cd34", null, "a.apk"))
+        assertTrue(Integrity.matches("ab12", null, "ab12  a.apk\n", "a.apk"))
+        assertFalse(Integrity.matches("ab12", null, "ab12  other.apk\n", "a.apk"))
+        assertFalse("both must agree", Integrity.matches("ab12", "ab12", "cd34  a.apk", "a.apk"))
+        assertTrue(Integrity.matches("ab12", "ab12", "ab12  a.apk", "a.apk"))
     }
 }

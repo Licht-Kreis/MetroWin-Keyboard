@@ -42,6 +42,8 @@ object K {
     const val UPDATE_AUTO = "update_auto"
     const val UPDATE_LAST = "update_last_check"          // time of the last look for an update, ms
     const val UPDATE_RELEASE = "update_release"          // the newer release the last look found, as JSON, "" = none
+    const val UPDATE_NEWEST = "update_newest"            // the highest version the last look saw published ("" = none)
+    const val UPDATE_BLOCKED = "update_blocked"          // a newer version published without a keyboard file ("" = none)
     const val NUMBER_ROW = "number_row"
     const val KEY_HINTS = "key_hints"
 
@@ -49,6 +51,8 @@ object K {
     const val LONG_PRESS_SYMBOLS = "long_press_symbols"
     const val LONG_PRESS_MS = "long_press_ms"
     const val AUTO_CAPS = "auto_caps"
+    const val SPACE_STATS = "space_stats"               // off | speed | counts | both: the speed and the counts of what is typed, on the space bar
+    const val SPACE_LANGS = "space_langs"               // the languages the suggestions come from, on the space bar
     const val STICK = "stick"                           // the precision pointing stick (replaces the space bar for moving the cursor)
     const val STICK_SIDE = "stick_side"                 // left | right
     const val STICK_SYNC = "stick_sync"                 // the stick has the accent colour of the keyboard
@@ -211,6 +215,12 @@ class Prefs(context: Context) {
     var updateRelease: String
         get() = s(K.UPDATE_RELEASE, "")
         set(v) { putString(K.UPDATE_RELEASE, v) }
+    var updateNewest: String
+        get() = s(K.UPDATE_NEWEST, "")
+        set(v) { putString(K.UPDATE_NEWEST, v) }
+    var updateBlocked: String
+        get() = s(K.UPDATE_BLOCKED, "")
+        set(v) { putString(K.UPDATE_BLOCKED, v) }
     val numberRow get() = b(K.NUMBER_ROW, false)
     val quickTool get() = s(K.QUICK_TOOL, "clipboard")
     val japaneseConvert get() = b(K.JA_CONVERT, true)
@@ -242,6 +252,8 @@ class Prefs(context: Context) {
     val longPressMs get() = i(K.LONG_PRESS_MS, 200)
     val autoCaps get() = b(K.AUTO_CAPS, true)
     val spaceCursor get() = b(K.SPACE_CURSOR, true)
+    val spaceStats get() = s(K.SPACE_STATS, "off")
+    val spaceLangs get() = b(K.SPACE_LANGS, true)
     val stick get() = b(K.STICK, true)
     val stickSide get() = s(K.STICK_SIDE, "left")
     val stickSync get() = b(K.STICK_SYNC, true)

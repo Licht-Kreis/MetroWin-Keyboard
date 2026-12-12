@@ -536,7 +536,10 @@
     <string name="update_status_latest">You have the latest version (%1$s).</string>
     <string name="update_status_new">Version %1$s is available. You have %2$s.</string>
     <string name="update_checking">Looking for updates...</string>
-    <string name="update_failed">Could not reach GitHub. Try again later.</string>
+    <string name="update_failed">The check did not work. Try again later.</string>
+    <string name="update_offline">Could not reach GitHub. Check the connection and try again.</string>
+    <string name="update_rate_limited">GitHub is limiting requests from this network for a while. Try again later.</string>
+    <string name="update_status_nofile">Version %1$s has been published, but without a keyboard file, so there is nothing to install yet. You have %2$s.</string>
     <string name="update_downloading">Downloading... %1$d%%</string>
     <string name="update_bad_file">The downloaded file did not match the release and was deleted.</string>
     <string name="update_permission">Allow this app to install apps in the screen that opened, then tap the button again.</string>
@@ -580,4 +583,16 @@
     <string name="pref_settings_anim_summary">The screens of the settings turn like Windows Phone pages when they open and when you go back, and the settings turn in when the app starts. Follows the animation setting of the system too.</string>
     <string-array name="stick_side_names"><item>Left</item><item>Right</item></string-array>
     <string-array name="stick_side_values"><item>left</item><item>right</item></string-array>
+    <string name="pref_space_stats_title">Speed and counts on the space bar</string>
+    <string name="pref_space_stats_summary">Writes, small, how fast you type and how many words and letters you have typed in the field you are in now. It starts again in every field; the statistics in the settings keep everything. On a split keyboard the counts are on the left half and the speed on the right half.</string>
+    <string-array name="space_stats_names"><item>Off</item><item>Typing speed</item><item>Words and letters</item><item>Speed, words and letters</item></string-array>
+    <string-array name="space_stats_values"><item>off</item><item>speed</item><item>counts</item><item>both</item></string-array>
+    <string name="pref_space_langs_title">Languages on the space bar</string>
+    <string name="pref_space_langs_summary">When several languages are mixed, writes the other languages the suggestions come from beside the one of the keys, as English / Español. Nothing more is shown when only one language is used.</string>
+    <string name="space_counts_long">%1$d words · %2$d letters</string>
+    <string name="space_counts_short">%1$dw · %2$dch</string>
+    <string name="space_wpm_long">%d wpm</string>
+    <string name="space_wpm_short">%dwpm</string>
+    <string name="space_wpm_none_long">– wpm</string>
+    <string name="space_wpm_none_short">–wpm</string>
 </resources>

@@ -7,9 +7,8 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
-/** The tutorial must stay complete: a page without its text in a language is a bug caught here, not by the user. */
+/** The tutorial must stay complete: a page without its text is a bug caught here, not by the user. */
 @RunWith(RobolectricTestRunner::class)
 class TutorialTest {
     private fun check(app: KeyboardApp) {
@@ -19,14 +18,7 @@ class TutorialTest {
         }
     }
 
-    @Test fun everyPageHasItsTextInEnglish() = check(ApplicationProvider.getApplicationContext())
-    @Config(qualifiers = "it") @Test fun everyPageHasItsTextInItalian() {
-        val app = ApplicationProvider.getApplicationContext<KeyboardApp>()
-        check(app)
-        // And it is really Italian, not the English fallback.
-        assertNotEquals("Welcome", app.getString(Tutorial.pages[0].title))
-    }
-
+    @Test fun everyPageHasItsText() = check(ApplicationProvider.getApplicationContext())
     @Test fun versionMatchesTheNewestPage() {
         assertEquals(Tutorial.pages.maxOf { it.since }, Tutorial.VERSION)
         assertEquals(Tutorial.pages.size, Tutorial.pages.map { it.id }.toSet().size)

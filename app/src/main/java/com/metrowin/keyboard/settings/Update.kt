@@ -15,6 +15,7 @@ import com.metrowin.keyboard.R
 import com.metrowin.keyboard.ui.Fonts
 import com.metrowin.keyboard.ui.dp
 import com.metrowin.keyboard.update.NotFound
+import com.metrowin.keyboard.update.RateLimited
 import com.metrowin.keyboard.update.Repo
 import com.metrowin.keyboard.update.UpdateScheduler
 import com.metrowin.keyboard.update.Updates
@@ -87,10 +88,16 @@ class UpdateFragment : TurnstileFragment() {
         val r = Updates.pending(c)
         val last = prefs.updateLast
         val lastText = if (last == 0L) getString(R.string.update_never) else getString(R.string.update_last, DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(last)))
-        status.text = if (r != null) {
-            val size = if (r.apkSize > 0) " · " + Formatter.formatShortFileSize(c, r.apkSize) else ""
-            getString(R.string.update_status_new, r.version, Updates.installed(c)) + "\n" + r.date + size + "\n" + lastText
-        } else getString(R.string.update_status_latest, Updates.installed(c)) + "\n" + lastText
+        val blocked = Updates.withoutFile(c)
+        status.text = when {
+            r != null -> {
+                val size = if (r.apkSize > 0) " · " + Formatter.formatShortFileSize(c, r.apkSize) else ""
+                getString(R.string.update_status_new, r.version, Updates.installed(c)) + "\n" + r.date + size + "\n" + lastText
+            }
+            // A newer version exists but cannot be installed from here: say so, and do not claim that there is nothing newer.
+            blocked != null -> getString(R.string.update_status_nofile, blocked, Updates.installed(c)) + "\n" + lastText
+            else -> getString(R.string.update_status_latest, Updates.installed(c)) + "\n" + lastText
+        }
         val has = r != null
         install.visibility = if (has && !busy) View.VISIBLE else View.GONE
         notesLabel.visibility = if (has) View.VISIBLE else View.GONE
@@ -104,9 +111,16 @@ class UpdateFragment : TurnstileFragment() {
         busy = true; progress.text = getString(R.string.update_checking); show()
         val app = requireContext().applicationContext
         io.execute {
-            val failed = runCatching { Updates.check(app) }.isFailure
-            ui { busy = false; progress.text = if (failed) getString(R.string.update_failed) else ""; show() }
+            val error = runCatching { Updates.check(app) }.exceptionOrNull()
+            ui { busy = false; progress.text = if (error != null) getString(failureText(error)) else ""; show() }
         }
+    }
+
+    /** What to tell the user about a check that failed: no connection, a limit of GitHub's, or something else. */
+    private fun failureText(e: Throwable): Int = when (e) {
+        is RateLimited -> R.string.update_rate_limited
+        is java.net.UnknownHostException, is java.net.ConnectException, is java.net.SocketTimeoutException, is javax.net.ssl.SSLException -> R.string.update_offline
+        else -> R.string.update_failed
     }
 
     private fun download() {
@@ -122,7 +136,7 @@ class UpdateFragment : TurnstileFragment() {
                 }
                 ui { busy = false; progress.text = ""; show(); if (!Updates.install(app, file)) progress.text = getString(R.string.update_permission) }
             } catch (e: IOException) {
-                val text = when { e is NotFound -> R.string.update_missing; e.message?.contains("match") == true -> R.string.update_bad_file; else -> R.string.update_failed }
+                val text = when { e is NotFound -> R.string.update_missing; e.message?.contains("match") == true -> R.string.update_bad_file; else -> failureText(e) }
                 ui { busy = false; progress.text = getString(text); show() }
             }
         }

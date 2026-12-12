@@ -25,19 +25,24 @@ object Updates {
     /** The newer release found by the last check, if it is still newer than what is installed. */
     fun pending(c: Context): Release? = Release.fromJson(KeyboardApp.of(c).prefs.updateRelease)?.takeIf { Versions.isNewer(it.version, installed(c)) }
 
-    /** Looks now and keeps the outcome. Throws [IOException] when GitHub cannot be reached. */
-    fun check(c: Context): Release? {
+    /** A version newer than the installed one that was published without a keyboard file, if the last look found one that still is newer. */
+    fun withoutFile(c: Context): String? = KeyboardApp.of(c).prefs.updateBlocked.takeIf { it.isNotEmpty() && Versions.isNewer(it, installed(c)) }
+
+    /** Looks now and keeps the outcome. Throws [IOException] when GitHub cannot be reached ([RateLimited] when it refuses for a while). */
+    fun check(c: Context): Check {
         val prefs = KeyboardApp.of(c).prefs
         // No release published yet is the same as no update.
-        val found = try { UpdateChecker { UpdateNet.getString(it) }.newerThan(installed(c)) } catch (e: NotFound) { null }
+        val found = try { UpdateChecker { UpdateNet.getString(it) }.inspect(installed(c)) } catch (e: NotFound) { Check(null, null, null) }
         prefs.updateLast = System.currentTimeMillis()
-        prefs.updateRelease = found?.toJson() ?: ""
+        prefs.updateRelease = found.newer?.toJson() ?: ""
+        prefs.updateNewest = found.newest.orEmpty()
+        prefs.updateBlocked = found.withoutFile.orEmpty()
         return found
     }
 
     /**
-     * Downloads the keyboard file of [r] and checks it: its size, and its SHA-256 against the SHA256SUMS of the same release. A file that
-     * does not match is deleted. (Android then checks that it is signed with the same key as the installed app, which is the real lock.)
+     * Downloads the keyboard file of [r] and checks it: its size, and its SHA-256 against the digest GitHub states for the file and against
+     * the SHA256SUMS of the same release (whichever of the two there are). A file that does not match is deleted. (Android then checks that it is signed with the same key as the installed app, which is the real lock.)
      */
     fun download(c: Context, r: Release, progress: (Long) -> Unit): File {
         require(r.apkUrl.startsWith(Repo.DOWNLOADS)) { "Not a file of this repository" }
@@ -46,10 +51,8 @@ object Updates {
         val actual = UpdateNet.download(r.apkUrl, file, progress = progress)
         try {
             if (r.apkSize > 0 && file.length() != r.apkSize) throw IOException("size does not match")
-            r.sumsUrl?.takeIf { it.startsWith(Repo.DOWNLOADS) }?.let { url ->
-                val expected = UpdateChecker.checksumOf(UpdateNet.getString(url), r.apkName)
-                if (expected == null || expected != actual) throw IOException("checksum does not match")
-            }
+            val sums = r.sumsUrl?.takeIf { it.startsWith(Repo.DOWNLOADS) }?.let { UpdateNet.getString(it) }
+            if (!Integrity.matches(actual, r.sha256, sums, r.apkName)) throw IOException("checksum does not match")
         } catch (e: IOException) { file.delete(); throw e }
         return file
     }

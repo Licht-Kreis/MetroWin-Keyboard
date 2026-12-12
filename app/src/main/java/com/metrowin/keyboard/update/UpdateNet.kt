@@ -14,6 +14,9 @@ import java.security.MessageDigest
 /** The repository has no release yet (or the address is gone): not a network failure, just nothing to install. */
 class NotFound : IOException("HTTP 404")
 
+/** GitHub refuses more requests from this network for a while (the limit for requests without a login is shared by everyone behind one address). */
+class RateLimited : IOException("HTTP rate limit")
+
 object UpdateNet {
     private const val MAX_TEXT = 1024 * 1024
     const val MAX_APK = 100L * 1024 * 1024
@@ -37,6 +40,11 @@ object UpdateNet {
                     url = target.toString()
                 }
                 404 -> { c.disconnect(); throw NotFound() }
+                403, 429 -> {
+                    val limited = code == 429 || c.getHeaderField("X-RateLimit-Remaining") == "0" || c.getHeaderField("Retry-After") != null
+                    c.disconnect()
+                    throw if (limited) RateLimited() else IOException("HTTP $code")
+                }
                 else -> { c.disconnect(); throw IOException("HTTP $code") }
             }
         }

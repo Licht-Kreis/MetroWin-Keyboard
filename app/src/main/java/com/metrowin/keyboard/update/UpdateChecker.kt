@@ -1,5 +1,6 @@
 package com.metrowin.keyboard.update
 
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -10,6 +11,12 @@ object Repo {
     const val OWNER = "Licht-Kreis"
     const val NAME = "MetroWin-Keyboard"
     const val LATEST = "https://api.github.com/repos/$OWNER/$NAME/releases/latest"
+
+    /**
+     * The list of releases. The updater reads this one and picks the highest version itself: what GitHub calls the "latest" release is the
+     * one whose commit is the most recent, so two tags on one commit (or a release made out of order) can hide a newer version.
+     */
+    const val RELEASES = "https://api.github.com/repos/$OWNER/$NAME/releases?per_page=30"
     const val DOWNLOADS = "https://github.com/$OWNER/$NAME/releases/download/"
     const val RAW = "https://raw.githubusercontent.com/$OWNER/$NAME/"
     const val PAGE = "https://github.com/$OWNER/$NAME"
@@ -20,7 +27,7 @@ object Repo {
 
     /** Is [url] one the updater may ask for first: this repository's release list, its release files or its raw files. */
     fun isOurs(url: String) =
-        (url == LATEST || url.startsWith(DOWNLOADS) || url.startsWith(RAW)) &&
+        (url == LATEST || url == RELEASES || url.startsWith(DOWNLOADS) || url.startsWith(RAW)) &&
             // Nothing that could walk out of the repository's path or carry a login or a second address.
             !url.contains("..") && !url.contains("%2e", ignoreCase = true) && !url.contains('\\') && !url.contains('@') && url.none { it.isWhitespace() }
 }
@@ -35,14 +42,16 @@ data class Release(
     val apkName: String,
     val apkSize: Long,
     val sumsUrl: String?,
+    /** The SHA-256 of the file as GitHub states it for the asset (lower case hex), when it does. */
+    val sha256: String? = null,
 ) {
     fun toJson(): String = JSONObject().put("tag", tag).put("version", version).put("date", date).put("notes", notes)
-        .put("apkUrl", apkUrl).put("apkName", apkName).put("apkSize", apkSize).put("sumsUrl", sumsUrl ?: "").toString()
+        .put("apkUrl", apkUrl).put("apkName", apkName).put("apkSize", apkSize).put("sumsUrl", sumsUrl ?: "").put("sha256", sha256 ?: "").toString()
 
     companion object {
         fun fromJson(s: String): Release? = runCatching {
             val j = JSONObject(s)
-            Release(j.getString("tag"), j.getString("version"), j.optString("date"), j.optString("notes"), j.getString("apkUrl"), j.getString("apkName"), j.optLong("apkSize"), j.optString("sumsUrl").ifEmpty { null })
+            Release(j.getString("tag"), j.getString("version"), j.optString("date"), j.optString("notes"), j.getString("apkUrl"), j.getString("apkName"), j.optLong("apkSize"), j.optString("sumsUrl").ifEmpty { null }, j.optString("sha256").ifEmpty { null })
         }.getOrNull()?.takeIf { it.apkUrl.startsWith(Repo.DOWNLOADS) }
     }
 }
@@ -92,41 +101,111 @@ object Changelog {
     }.replace(Regex("\n{3,}"), "\n\n").trim()
 }
 
-/** Finds the newest release of the repository. [get] fetches a text from an address and is the only thing that touches the network. */
-class UpdateChecker(private val get: (String) -> String) {
-    /** The latest release, or null when it has no keyboard file that comes from this repository. */
-    fun latest(): Release? = parse(get(Repo.LATEST))
+/** What a look at the releases found. */
+data class Check(
+    /** The highest version published, with or without a keyboard file; null when nothing is published. */
+    val newest: String?,
+    /** The release to install: the highest version that has a keyboard file, when it is newer than the installed one. */
+    val newer: Release?,
+    /** A version newer than the installed one that is published without a keyboard file: there is nothing to install from it yet. */
+    val withoutFile: String?,
+)
 
-    fun parse(json: String): Release? {
-        val j = JSONObject(json)
+/** How a downloaded file is verified: against the digest GitHub states for the asset and against the release's SHA256SUMS, whichever there are. */
+object Integrity {
+    /** True when [actual] (hex) agrees with every check there is: [expected] (the asset's digest) and the line of [sums] for [name]. No check at all is also fine here: Android still checks the signature. */
+    fun matches(actual: String, expected: String?, sums: String?, name: String): Boolean {
+        val a = actual.lowercase()
+        if (expected != null && expected.lowercase() != a) return false
+        if (sums != null) { val fromSums = UpdateChecker.checksumOf(sums, name); if (fromSums == null || fromSums != a) return false }
+        return true
+    }
+}
+
+/**
+ * Finds the newest release of the repository. [get] fetches a text from an address and is the only thing that touches the network.
+ * The releases are listed and the highest *version* wins; the order the list comes in does not matter.
+ */
+class UpdateChecker(private val get: (String) -> String) {
+    private class Scan(val newest: String?, val installable: List<Release>)
+
+    /** The releases that can be installed, the highest version first. */
+    fun releases(): List<Release> = scan(get(Repo.RELEASES)).installable
+
+    /** The highest release that can be installed, or null when none has a keyboard file that comes from this repository. */
+    fun latest(): Release? = releases().firstOrNull()
+
+    /** One release as GitHub describes it; null for a draft, a pre-release, a tag that is not a plain name, or no keyboard file. */
+    fun parse(json: String): Release? = parse(JSONObject(json))
+
+    private fun validTag(tag: String) = Regex("[A-Za-z0-9._-]{1,40}").matches(tag) && !tag.contains("..")
+
+    private fun parse(j: JSONObject): Release? {
         if (j.optBoolean("draft") || j.optBoolean("prerelease")) return null
-        val tag = j.getString("tag_name")
-        if (!Regex("[A-Za-z0-9._-]{1,40}").matches(tag) || tag.contains("..")) return null
+        val tag = j.optString("tag_name")
+        if (!validTag(tag)) return null
         val assets = j.optJSONArray("assets") ?: return null
-        var apk: JSONObject? = null; var sums: String? = null
+        var apk: JSONObject? = null; var best = Int.MIN_VALUE; var sums: String? = null
         for (i in 0 until assets.length()) {
-            val a = assets.getJSONObject(i)
+            val a = assets.optJSONObject(i) ?: continue
             val name = a.optString("name"); val url = a.optString("browser_download_url")
             if (!url.startsWith(Repo.DOWNLOADS + tag + "/")) continue      // only files of this very release of this repository
-            if (name.endsWith(".apk") && name.startsWith("MetroWinKeyboard") && apk == null) apk = a
-            if (name == "SHA256SUMS") sums = url
+            apkScore(name)?.let { if (it > best) { best = it; apk = a } }
+            if (name.equals("SHA256SUMS", ignoreCase = true) && sums == null) sums = url
         }
         val file = apk ?: return null
+        val digest = file.optString("digest").removePrefix("sha256:").lowercase().takeIf { Regex("[0-9a-f]{64}").matches(it) }
         return Release(
             tag, tag.removePrefix("v"), j.optString("published_at").take(10), j.optString("body"),
-            file.getString("browser_download_url"), file.getString("name"), file.optLong("size"), sums,
+            file.getString("browser_download_url"), file.getString("name"), file.optLong("size"), sums, digest,
         )
     }
 
-    /** [latest] if it is newer than [installed], with the notes of the changelog (or the release text when there are none). */
-    fun newerThan(installed: String): Release? {
-        val r = latest() ?: return null
-        if (!Versions.isNewer(r.version, installed)) return null
-        val notes = runCatching { Changelog.since(get(Repo.RAW + r.tag + "/CHANGELOG.md"), installed, r.version) }.getOrDefault("").ifBlank { Changelog.clean(r.notes) }
-        return r.copy(notes = notes)
+    private fun scan(json: String): Scan {
+        // The list, or (as the "latest" address gives it) one release.
+        val objects = if (json.trimStart().startsWith("[")) JSONArray(json).let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } } else listOf(JSONObject(json))
+        var newest: String? = null
+        val ok = ArrayList<Release>()
+        for (o in objects) {
+            if (o.optBoolean("draft") || o.optBoolean("prerelease")) continue
+            val tag = o.optString("tag_name")
+            if (!validTag(tag)) continue
+            val version = tag.removePrefix("v")
+            if (Versions.parts(version).isEmpty()) continue
+            if (newest == null || Versions.compare(version, newest) > 0) newest = version
+            parse(o)?.let { ok += it }
+        }
+        return Scan(newest, ok.sortedWith { x, y -> Versions.compare(y.version, x.version).let { if (it != 0) it else y.date.compareTo(x.date) } })
     }
 
+    /** What the releases say about [installed]: a newer release to install, or why there is none. */
+    fun inspect(installed: String): Check {
+        val scan = scan(get(Repo.RELEASES))
+        val best = scan.installable.firstOrNull()
+        val newer = best?.takeIf { Versions.isNewer(it.version, installed) }?.let { r ->
+            // The notes: the sections of the changelog newer than the installed version (or the release text when there is none).
+            val notes = runCatching { Changelog.since(get(Repo.RAW + r.tag + "/CHANGELOG.md"), installed, r.version) }.getOrDefault("").ifBlank { Changelog.clean(r.notes) }
+            r.copy(notes = notes)
+        }
+        val without = scan.newest?.takeIf { Versions.isNewer(it, installed) && (best == null || Versions.compare(best.version, it) < 0) }
+        return Check(scan.newest, newer, without)
+    }
+
+    /** [latest] if it is newer than [installed], with the notes of the changelog (or the release text when there are none). */
+    fun newerThan(installed: String): Release? = inspect(installed).newer
+
     companion object {
+        /**
+         * How well a file name is a keyboard to install, or null when it is not one: any .apk but a debug, unsigned or test build; the ones
+         * named like this app ("MetroWin…") and for release ("…-release.apk") are preferred when a release has several.
+         */
+        fun apkScore(name: String): Int? {
+            val n = name.lowercase()
+            if (!n.endsWith(".apk")) return null
+            if (n.contains("debug") || n.contains("unsigned") || n.contains("androidtest")) return null
+            return (if (n.startsWith("metrowin")) 4 else 0) + (if (n.contains("release")) 2 else 0)
+        }
+
         /** The checksum of [file] in a SHA256SUMS text ("hash  name" lines), or null. */
         fun checksumOf(sums: String, file: String): String? = sums.lineSequence().map { it.trim().split(Regex("\\s+"), 2) }
             .firstOrNull { it.size == 2 && it[1].removePrefix("*") == file }?.get(0)?.lowercase()

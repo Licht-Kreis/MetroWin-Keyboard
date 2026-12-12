@@ -470,4 +470,80 @@ class ImeTest {
         start()
         assertNull(com.metrowin.keyboard.ui.Tool.quickFrom(app.prefs.quickTool))
     }
+
+    // --- the space bar: languages, speed and counts ----------------------------------------------------------------------
+
+    private fun spaceStats() = ime.keyboardView!!.spaceStatsForTest()
+    private fun spaceLanguages() = ime.keyboardView!!.spaceLanguagesForTest()
+
+    @Test fun theSpaceBarNamesTheLanguagesTheSuggestionsComeFrom() {
+        // Italian keys, and English mixed in (the default): "Italiano / English".
+        assertEquals(listOf("Italiano", "English"), spaceLanguages())
+        // Not when the languages are not mixed, nor when the setting is off, nor where nothing is suggested.
+        app.prefs.sp.edit().putBoolean(K.MULTI_LANG, false).commit(); start()
+        assertEquals(listOf("Italiano"), spaceLanguages())
+        app.prefs.sp.edit().putBoolean(K.MULTI_LANG, true).putBoolean(K.SPACE_LANGS, false).commit(); start()
+        assertEquals(listOf("Italiano"), spaceLanguages())
+        app.prefs.sp.edit().putBoolean(K.SPACE_LANGS, true).commit()
+        start(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        assertEquals(listOf("Italiano"), spaceLanguages())
+    }
+
+    @Test fun aLanguageWithoutAWordListIsNotClaimedAsAPredictionLanguage() {
+        // Arabic has a keyboard but no dictionary: nothing is predicted in it, so the bar does not say so.
+        app.prefs.sp.edit().putString(K.LANGUAGES, "it,ar").commit(); start()
+        assertEquals(listOf("Italiano"), spaceLanguages())
+    }
+
+    @Test fun theNumbersAreOffUnlessAsked() {
+        type("ciao come stai "); idle()
+        assertNull(spaceStats())
+    }
+
+    @Test fun wordsAndLettersCountWhatIsTypedInThisField() {
+        app.prefs.sp.edit().putString(K.SPACE_STATS, "both").commit(); start()
+        type("ciaoo come stai "); idle()
+        val s = spaceStats()!!
+        assertEquals("the corrected word counts as it was written", 3, s.words)
+        assertEquals(4 + 4 + 5, s.letters)
+        assertNotNull("speed is told once there is enough to tell", s.wpm)
+    }
+
+    @Test fun theWordBeingTypedIsCountedAsItIsTyped() {
+        app.prefs.sp.edit().putString(K.SPACE_STATS, "counts").commit(); start()
+        type("ciao com"); idle()
+        assertEquals(2, spaceStats()!!.words); assertEquals(4 + 3, spaceStats()!!.letters)
+    }
+
+    @Test fun anotherFieldStartsTheNumbersAgain() {
+        app.prefs.sp.edit().putString(K.SPACE_STATS, "both").commit(); start()
+        type("ciao come stai "); idle()
+        assertTrue(spaceStats()!!.words >= 3)
+        start()
+        assertEquals(0, spaceStats()!!.words); assertEquals(0, spaceStats()!!.letters); assertNull(spaceStats()!!.wpm)
+    }
+
+    @Test fun theSameFieldComingBackKeepsThem() {
+        app.prefs.sp.edit().putString(K.SPACE_STATS, "both").commit(); start()
+        type("ciao come "); idle()
+        val info = ime.info
+        ime.onStartInputView(info, true)       // the same field again (a turn of the phone, the keyboard hidden and shown)
+        idle()
+        assertEquals(2, spaceStats()!!.words)
+    }
+
+    @Test fun nothingIsCountedInASecretField() {
+        app.prefs.sp.edit().putString(K.SPACE_STATS, "both").commit()
+        start(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        type("secret words "); idle()
+        assertNull(spaceStats())
+    }
+
+    @Test fun theNumbersGoOffWithTheSetting() {
+        app.prefs.sp.edit().putString(K.SPACE_STATS, "both").commit(); start()
+        type("ciao "); idle()
+        assertNotNull(spaceStats())
+        app.prefs.sp.edit().putString(K.SPACE_STATS, "off").commit(); start()
+        assertNull(spaceStats())
+    }
 }

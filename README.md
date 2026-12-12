@@ -65,6 +65,8 @@ You can check the releases tab on this repository or build it from source (below
 2. A tutorial is in the app and inside the keyboard (the three dots, then **?**).
 3. The keyboard looks for new versions of **this fork** every 12 hours (*Settings → Updates*, can be switched off). Keep in mind that it has the same application id as the original, so the two cannot be installed together.
 
+**Publishing a release that the keyboard will find:** a tag like `v26.12.10-lc.1` (the build takes its version from the tag of the commit, or from the date and the next number of the day if the commit is not tagged), a GitHub release that is neither a draft nor a pre-release, with the release `.apk` attached (any name ending in `.apk`; one named like `MetroWin-Keyboard-LightCircle-<version>-release.apk` is preferred, debug and unsigned ones are never offered). The keyboard picks the highest version among the releases, not the one GitHub marks "latest", and checks the downloaded file against the SHA-256 that GitHub states for it (and against a `SHA256SUMS` file if the release has one). A phone is offered an update only if its version number is lower, and Android only installs it if it is signed with the same key.
+
 Android 8.0 (API 26) or newer.
 
 ## Features
@@ -78,6 +80,7 @@ Android 8.0 (API 26) or newer.
 - Suggestions on the bar almost everywhere, except in password fields; learns from you, **on the phone only**, never in password fields; exportable and erasable.
 
 **Tools**, one tap from the bar. **SpaceTask**: hold the space bar and the tools rise out of it with an animation; slide to one without lifting the finger and let go. (With SpaceTask off, the three dots open the toolbox.) A **quick button** goes straight to the clipboard (or any tool you choose, or none), with a dot when something new was copied. The microphone can have a place of its own at the far left. With more than one language in use, a row of them comes out above the globe of the SpaceTask menu: slide up to the one you want and let go (let go on the globe itself for the next one, as before).
+- **The space bar tells you things** (*Settings → Typing*). It names the languages the suggestions come from, beside the language of the keys (*English / Español*), when several are mixed (*Languages on the space bar*, on). And, if you turn it on (*Speed and counts on the space bar*, off), it writes in small letters your typing speed in words per minute and the words and letters you have typed in the field you are in now: on a split keyboard the counts are on the left half and the speed on the right half. Nothing is counted in password fields or in incognito.
 - **Clipboard** history with a limit you choose, pinned items and **pictures**.
 - **Translate** the field, or what you just copied (handy for messages you received), between 40 languages. Google by default; Google Cloud, DeepL, LibreTranslate or MyMemory can be chosen.
 - **GIF** from a source you choose: GIPHY, Tenor, Klipy or Imgur (your own free key; a button opens the page to get it), a folder on the phone, or any JSON service you describe, with a content level from G to R.

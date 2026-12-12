@@ -30,6 +30,10 @@ class LanguageEngine(
 
     companion object {
         fun dictionaryFile(c: Context, id: String) = File(File(c.filesDir, "dictionaries").apply { mkdirs() }, "$id.txt")
+        /** Whether [layout] has a word list to predict with: the one built in, or one that was imported (a language without one predicts only from what was typed). */
+        fun hasDictionary(c: Context, layout: LanguageLayout): Boolean =
+            dictionaryFile(c, layout.dictionaryId).exists() || runCatching { c.assets.list("dictionaries")?.contains("${layout.dictionaryId}.txt") == true }.getOrDefault(false)
+
         fun userFile(c: Context, id: String) = File(File(c.filesDir, "user").apply { mkdirs() }, "$id.txt")
 
         fun load(c: Context, layout: LanguageLayout, customBlocked: String): LanguageEngine {

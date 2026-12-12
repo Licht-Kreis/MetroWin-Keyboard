@@ -74,6 +74,8 @@ import com.metrowin.keyboard.ui.Icon
 import com.metrowin.keyboard.ui.ImageLoader
 import com.metrowin.keyboard.ui.KeyboardListener
 import com.metrowin.keyboard.ui.TaskItem
+import com.metrowin.keyboard.ui.SpaceLanguage
+import com.metrowin.keyboard.ui.SpaceStats
 import com.metrowin.keyboard.ui.TaskLanguage
 import com.metrowin.keyboard.ui.KeyboardView
 import com.metrowin.keyboard.ui.Slot
@@ -280,11 +282,14 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         classify(info)
+        // Speed and counts are of what is typed in this field: another field starts them again (the same one coming back does not).
+        if (!restarting) { meter.reset(); main.removeCallbacks(statsRefresh) }
         AdaptiveColor.keyboardShown = true
         gifSearching = false; gifQuery.setLength(0)
         showPanel(Panel.NONE)
         page = if (field == Field.NUMBER || field == Field.PHONE) Page.NUMBERS else Page.LETTERS
         applyAll()
+        refreshSpaceStats()
         bar?.closeTools()
         refreshContext()
         updateShiftFromCursor()
@@ -401,6 +406,10 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         refreshPending = true
         main.postDelayed({ refreshPending = false; if (root != null) applyAll() }, 40)
     }
+
+    /** The languages the suggestions come from: the keyboard's own first, then the other active ones when they are mixed (up to four in all). */
+    private fun predictionIds(home: String): List<String> =
+        if (prefs.multiLanguage) (listOf(home) + activeLayouts().map { it.id }.filter { it != home }).take(4) else listOf(home)
 
     private fun activeLayouts(): List<LanguageLayout> =
         prefs.languages.mapNotNull { app.layouts.get(it) }.ifEmpty { listOf(app.layouts.forLanguage(Locale.getDefault().language)) }
@@ -519,7 +528,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
                 Page.NUMBERS -> KeyboardBuilder.numbers(field == Field.PHONE)
             })
         }
-        kb.setLanguageName(layout.name)
+        kb.setLanguageName(layout.name, spaceOthers(layout), layout.locale.language.uppercase())
         kb.setSpaceLanguageSwitch(several && !prefs.languageKey)
         kb.setShift(shift)
         val action = currentInputEditorInfo?.imeOptions?.and(EditorInfo.IME_MASK_ACTION) ?: EditorInfo.IME_ACTION_NONE
@@ -568,7 +577,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
     /** The engines of the active languages that are loaded, the keyboard's own first; just the current one when the languages are not mixed. */
     private fun cachedEngines(): List<LanguageEngine> {
         val home = currentLayout().id
-        val ids = if (prefs.multiLanguage) (listOf(home) + activeLayouts().map { it.id }.filter { it != home }).take(4) else listOf(home)
+        val ids = predictionIds(home)
         return ids.mapNotNull { app.cachedEngine(it) }
     }
 
@@ -652,6 +661,45 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         repeat(kotlin.math.abs(steps)) { if (select) sendCombo(code, KeyEvent.META_SHIFT_ON) else sendDownUpKeyEvents(code) }
     }
 
+    // --- speed and counts on the space bar -----------------------------------------------------------------------------
+
+    private val meter = TypingMeter()
+    private val statsRefresh = Runnable { refreshSpaceStats() }
+
+    /** Nothing is counted in a password field, in incognito, or where the app is set as private: the numbers are of ordinary writing only. */
+    private fun statsHidden() = privateNow() || field == Field.PASSWORD
+
+    private fun statsOn() = prefs.spaceStats != "off" && !statsHidden()
+
+    /** [count] key presses just now ([extraMs]: time a swiped word took to draw). */
+    private fun meterKey(count: Int = 1, extraMs: Long = 0L) {
+        if (!statsOn()) return
+        meter.key(count, extraMs); scheduleStats()
+    }
+
+    /** [text] was written in the field: its words and letters are counted. */
+    private fun meterWritten(text: String) {
+        if (!statsOn()) return
+        meter.written(text); scheduleStats()
+    }
+
+    /** The bar is told a moment after the last key (not on every one), and again when the speed turns from the live one into the average. */
+    private fun scheduleStats() {
+        main.removeCallbacks(statsRefresh)
+        main.postDelayed(statsRefresh, 150)
+        main.postDelayed(statsRefresh, TypingMeter.IDLE + 300)
+    }
+
+    private fun refreshSpaceStats() {
+        val kb = keyboard ?: return
+        val mode = prefs.spaceStats
+        if (mode == "off" || statsHidden()) { kb.setSpaceStats(null, false, false); return }
+        // The word being typed counts as it is typed.
+        val live = composing.toString()
+        val words = meter.words + if (live.any { it.isLetterOrDigit() }) 1 else 0
+        kb.setSpaceStats(SpaceStats(words, meter.letters + live.count { it.isLetter() }, meter.wpm()), mode == "speed" || mode == "both", mode == "counts" || mode == "both")
+    }
+
     // --- the pointing stick -----------------------------------------------------------------------------------------
 
     override fun onStickEngaged(on: Boolean) { if (on) finishWord(false) }
@@ -692,6 +740,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         if (emojiSearching) { typeIntoEmojiSearch(text); return }
         if (mini != null) { miniType(text); return }
         val ic = currentInputConnection ?: return
+        meterKey()
         // Ctrl or Alt held from the Edit panel: the next letter goes as a shortcut (Ctrl+C...), then the modifier lets go.
         if ((stickyCtrl || stickyAlt) && text.length == 1 && text[0].isLetterOrDigit()) {
             finishWord(false)
@@ -766,6 +815,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         if (!partial) {
             composing.setLength(0); romaji.clear()
             ic?.commitText(text, 1)
+            meterWritten(text)
             return
         }
         romaji.consume(span)
@@ -817,6 +867,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         if (emojiSearching) { typeIntoEmojiSearch(" "); return }
         if (mini != null) { miniType(" "); return }
         val ic = currentInputConnection ?: return
+        meterKey()
         val now = SystemClock.uptimeMillis()
         if (japaneseOn() && composing.isNotEmpty() && romajiInSync()) {
             // Space writes the first thing the bar offers (the conversion, or the kana if there is none), and no space.
@@ -966,6 +1017,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         liveLabelWord(typed, final, expanded)
         composing.setLength(0)
         ic?.commitText(final, 1)
+        meterWritten(final)
         lastCorrection = if (final != typed) Correction(typed, final, delimiter) else null
         if (!expanded) { learn(final); if (learningOn) proper.note(typed, mid) }
         if (!privateNow()) { app.stats.word(); if (final != typed && !expanded) app.stats.corrected() }
@@ -1127,7 +1179,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         val ctx = ctxWords; val after = afterWord
         val more = prefs.moreSuggestions
         val home = currentLayout().id
-        val ids = if (prefs.multiLanguage) (listOf(home) + activeLayouts().map { it.id }.filter { it != home }).take(4) else listOf(home)
+        val ids = predictionIds(home)
         // Only the languages that are already loaded are used now. One that is not is loaded on the side, and the words are asked again
         // when it is ready: loading used to happen here, and a big dictionary held up the words of the language being typed for seconds.
         val engines = ids.mapNotNull { id -> if (id == eng.layout.id) eng else app.cachedEngine(id) }.ifEmpty { listOf(eng) }
@@ -1346,6 +1398,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         val typed = latest?.typed
         val text = if (typed != null && hadComposing && !slot.phrase) Text.matchCase(typed, slot.text, currentLayout().locale) else slot.text
         ic.commitText("$text ", 1)
+        meterWritten(text)
         autoSpace = true
         lastCorrection = null
         text.split(' ').filter { it.isNotEmpty() }.forEach { learn(it) }
@@ -1413,6 +1466,8 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         val best = if (capital) words[0].replaceFirstChar { it.titlecase(currentLayout().locale) } else words[0]
         val inserted = "$best "
         ic.commitText(lead + inserted, 1)
+        // A swiped word is as many key presses as it has letters, and took a moment to draw.
+        meterKey(best.length, best.length * 90L); meterWritten(best)
         if (shift == 1) setShift(0)
         lastSwipe = SwipeResult(words[0], inserted)
         lastCorrection = null
@@ -1439,6 +1494,17 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
             add(TaskItem("help", Icon.HELP, getString(R.string.st_help)))
             add(TaskItem("settings", Icon.SETTINGS, getString(R.string.st_settings)))
         }
+    }
+
+    /**
+     * The other languages the suggestions come from, to be written beside the one of the keys ("English / Español"): only those that really
+     * predict (they have a word list), only where predictions are made at all, and none for Japanese, which has its own way.
+     */
+    private fun spaceOthers(layout: LanguageLayout): List<SpaceLanguage> {
+        if (!prefs.spaceLangs || !suggestOn || layout.romaji) return emptyList()
+        return predictionIds(layout.id).drop(1).mapNotNull { app.layouts.get(it) }
+            .filter { !it.romaji && LanguageEngine.hasDictionary(this, it) }
+            .map { SpaceLanguage(it.name, it.locale.language.uppercase()) }
     }
 
     /** The languages in use as buttons: the name itself when it is short (日本語), the language code otherwise (EN, IT). None when there is only one. */

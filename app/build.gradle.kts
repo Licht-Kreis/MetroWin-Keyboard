@@ -12,10 +12,11 @@ plugins {
 //
 // Format: YY.MM.DD-lc.N
 // The release number advances when a new release is prepared.
-// Once the current commit is tagged, rebuilding it retains that tag's version.
+// Once the current commit is tagged, rebuilding it retains that tag's version, on whatever day it is built.
+// Release tags are written "vYY.MM.DD-lc.N" (the "v" is optional, and both are understood).
 
 val today = LocalDate.now().format(DateTimeFormatter.ofPattern("yy.MM.dd"))
-val tagPattern = Regex("""^${Regex.escape(today)}-lc\.(\d+)$""")
+val releaseTag = Regex("""^v?(\d{2})\.(\d{2})\.(\d{2})-lc\.(\d+)$""")
 
 val gitRoot = rootProject.projectDir
 
@@ -33,29 +34,34 @@ fun gitOutput(vararg args: String): String? {
     }
 }
 
-// Find existing releases for today's date.
-val existingReleaseNumbers = gitOutput("tag", "--list", "$today-lc.*")
+/** A release tag as (date "YY.MM.DD", release number of that day), or null for any other tag. */
+fun releaseOf(tag: String): Pair<String, Int>? = releaseTag.matchEntire(tag.trim())?.let { m ->
+    "${m.groupValues[1]}.${m.groupValues[2]}.${m.groupValues[3]}" to m.groupValues[4].toInt()
+}
+
+// Every release the repository has, with or without the "v".
+val allReleases = gitOutput("tag", "--list")
     .orEmpty()
     .lineSequence()
-    .mapNotNull { tag ->
-        tagPattern.matchEntire(tag)?.groupValues?.get(1)?.toIntOrNull()
-    }
+    .mapNotNull { releaseOf(it) }
     .toList()
 
-// If HEAD already has today's release tag, retain its version.
-val currentTag = gitOutput("describe", "--tags", "--exact-match", "HEAD")
-    ?.takeIf { tagPattern.matches(it) }
+// If HEAD is tagged as a release, retain that version (the highest one, when two releases were made from the same commit).
+val headRelease = gitOutput("tag", "--points-at", "HEAD")
+    .orEmpty()
+    .lineSequence()
+    .mapNotNull { releaseOf(it) }
+    .maxWithOrNull(compareBy({ it.first }, { it.second }))
 
-val releaseNumber = currentTag
-    ?.substringAfterLast(".")
-    ?.toInt()
-    ?: ((existingReleaseNumbers.maxOrNull() ?: 0) + 1)
+val versionDate = headRelease?.first ?: today
+val releaseNumber = headRelease?.second
+    ?: ((allReleases.filter { it.first == today }.maxOfOrNull { it.second } ?: 0) + 1)
 
-val generatedVersionName = currentTag ?: "$today-lc.$releaseNumber"
+val generatedVersionName = "$versionDate-lc.$releaseNumber"
 
 // Android versionCode: YYMMDDNN
 val generatedVersionCode = (
-    today.replace(".", "") + releaseNumber.toString().padStart(2, '0')
+    versionDate.replace(".", "") + releaseNumber.toString().padStart(2, '0')
 ).toInt()
 
 

@@ -1,112 +1,112 @@
-# Calibra in tempo reale — progetto
+# Live calibration — design
 
-Stato: **fasi 1 e 2 implementate** (etichette S1, S2 e conferme, modello globale con prior, interruttore, ripristino; rilevazione della deriva con apprendimento veloce, guardia con ritorno indietro quando i tasti cancellati subito salgono, area di tocco per ogni tasto, dispersione dei tocchi; `calibration/LiveCalibrator.kt`). La fase 3 e' ancora progetto. Obiettivo: la tastiera si adatta da sola alle dita dell'utente mentre scrive, senza fargli rifare il test, usando gli errori che fa davvero.
+Status: **phases 1 and 2 implemented** (labels S1, S2 and confirmations, global model with a prior, switch, reset; drift detection with fast learning, a guard that rolls back when the immediately deleted keys go up, a touch area for each key, spread of the touches; `calibration/LiveCalibrator.kt`). Phase 3 is still a design. Goal: the keyboard adapts by itself to the user's fingers while they type, without making them redo the test, using the mistakes they really make.
 
-Note sulla fase 2, misurate solo su un pollice simulato (non su un telefono vero): la deriva si vede dall'errore residuo medio (soglia 0,12 tasti) e per 100 tocchi il modello si muove a passi doppi; la guardia confronta periodi di 600 tasti e torna indietro solo se le cancellazioni salgono di piu' del 30% (e di 3 punti) dopo che il modello si e' mosso, senza deriva nel periodo, e poi non impara per 1500 tocchi; le aree dei tasti (spostamento al massimo 0,2 tasti, larghezza 0,9-1,15) non cambiano il disegno, solo a quale tasto va un tocco al confine; la dispersione dei tocchi vista dai tasti colpiti e' piu' piccola di quella reale, quindi puo' allargare la sigma della calibrazione fino a un terzo ma ridurla al massimo del 10%.
+Notes on phase 2, measured only on a simulated thumb (not on a real phone): drift shows in the mean residual error (threshold 0.12 keys) and for every 100 touches the model moves in double steps; the guard compares periods of 600 keys and goes back only if the deletions rise by more than 30% (and by 3 points) after the model has moved, with no drift in the period, and then does not learn for 1500 touches; the key areas (shift at most 0.2 keys, width 0.9–1.15) do not change the drawing, only which key a touch at the border goes to; the spread of the touches as seen from the keys that were hit is smaller than the real one, so it can widen the calibration's sigma by up to a third but reduce it by at most 10%.
 
-## 1. Cosa c'è già (e viene riusato)
+## 1. What already exists (and is reused)
 
-| Pezzo | Dove | Cosa dà alla funzione nuova |
+| Piece | Where | What it gives the new feature |
 |---|---|---|
-| Correzione del tocco `Bias` (piano a 3 termini o curva a 6 per asse, tetto ±0,5 tasto) | `calibration/Calibrator.kt` | Il modello da aggiornare: stessa forma, stesso `Bias.correct` nella `KeyboardView.keyAt`. |
-| Adattamento robusto (minimi quadrati pesati, Huber 0,3, restringimento, 5 fold, soglie `MIN_GAIN` 0,95 e `CURVE_GAIN` 0,97) | `Calibrator.fit/solve` | La matematica: si estrae in `Fit.kt` e la usano sia il test sia il live. |
-| Un tocco è salvato come scarto dal tasto voluto, in pixel (non come posizione) | `Calibrator.Sample` | Stesso formato per i campioni live: sopravvive a cambi di dimensione. |
-| `sigma` dei tocchi e `touchLikelihood` (probabilità che ogni tasto vicino fosse quello voluto) | `Prefs.calibSigma`, `KeyboardView`, `Corrector` | Il live aggiorna `sigma`: l'autocorrezione si fida del dito quanto serve. |
-| `advise(Metrics, Result)` (altezza, spazio, larghezza dei tasti) | `Calibrator.advise` | Suggerimenti *visibili*, sempre da approvare. |
-| `Stats`: lettere cancellate subito dopo il tasto (`miss`), `deleteShare()` | `Stats.kt` | Segnale di errore a costo zero e metrica di controllo dopo ogni aggiornamento. |
-| Correzioni automatiche annullate (`lastCorrection`, `UserModel.reject`) e parole accettate | `MetroWinIME.finishWord`, `onBackspace` | Etichette: cosa voleva davvero scrivere l'utente. |
-| Registro dei tocchi per lettera (`tapped`, `Touch`) | `MetroWinIME` | Si estende con le coordinate grezze. |
+| Touch correction `Bias` (a plane with 3 terms or a curve with 6 per axis, cap ±0.5 key) | `calibration/Calibrator.kt` | The model to update: the same shape, the same `Bias.correct` in `KeyboardView.keyAt`. |
+| Robust fit (weighted least squares, Huber 0.3, shrinkage, 5 folds, thresholds `MIN_GAIN` 0.95 and `CURVE_GAIN` 0.97) | `Calibrator.fit/solve` | The mathematics: it is extracted to `Fit.kt` and used by both the test and the live version. |
+| A touch is stored as the offset from the intended key, in pixels (not as a position) | `Calibrator.Sample` | The same format for live samples: it survives changes of size. |
+| `sigma` of the touches and `touchLikelihood` (the probability that each nearby key was the intended one) | `Prefs.calibSigma`, `KeyboardView`, `Corrector` | The live version updates `sigma`: autocorrection trusts the finger as much as it should. |
+| `advise(Metrics, Result)` (height, spacing, width of the keys) | `Calibrator.advise` | *Visible* suggestions, always to be approved. |
+| `Stats`: letters deleted right after the key (`miss`), `deleteShare()` | `Stats.kt` | A zero-cost error signal and a control metric after every update. |
+| Automatic corrections that were undone (`lastCorrection`, `UserModel.reject`) and accepted words | `MetroWinIME.finishWord`, `onBackspace` | Labels: what the user really meant to write. |
+| Log of the touches per letter (`tapped`, `Touch`) | `MetroWinIME` | Extended with the raw coordinates. |
 
-Manca solo una cosa: oggi la calibrazione sa il tasto voluto perché fa scrivere frasi fisse. Dal vivo il tasto voluto va **dedotto**.
+Only one thing is missing: today the calibration knows the intended key because it makes the user write fixed sentences. Live, the intended key has to be **inferred**.
 
-## 2. Come si capisce il tasto voluto (etichette implicite)
+## 2. How the intended key is understood (implicit labels)
 
-Ogni tocco di lettera viene registrato come `(x, y grezzi, tasto colpito, tempo)`. Poi, quando l'utente dà un segnale, il tocco prende un'etichetta con un peso:
+Every letter touch is recorded as `(raw x, y, key hit, time)`. Then, when the user gives a signal, the touch gets a label with a weight:
 
-| Segnale | Etichetta | Peso |
+| Signal | Label | Weight |
 |---|---|---|
-| **S1 autocorrezione manuale**: lettera, backspace entro 1,5 s, un'altra lettera a meno di 1,5 tasti | tasto voluto = la lettera battuta dopo | 0,7 |
-| **S2 correzione accettata**: l'app corregge la parola e l'utente non la annulla (3 s), o tocca il suggerimento; allineamento lettera per lettera (stessa lunghezza, al più 2 lettere diverse) | tasto voluto = lettera della parola scelta | 0,5 (0,8 se tocca il suggerimento) |
-| **S3 conferma**: parola valida lasciata com'è, nessuna modifica | tasto voluto = tasto colpito (solo se la parola è nel dizionario) | 0,5 |
-| **N correzione annullata** (`lastCorrection` → backspace) | scarta le etichette S2 di quella parola | — |
+| **S1 manual correction**: a letter, a backspace within 1.5 s, another letter less than 1.5 keys away | intended key = the letter typed afterwards | 0.7 |
+| **S2 accepted correction**: the app corrects the word and the user does not undo it (3 s), or taps the suggestion; letter-by-letter alignment (same length, at most 2 different letters) | intended key = the letter of the chosen word | 0.5 (0.8 if they tap the suggestion) |
+| **S3 confirmation**: a valid word left as it is, with no edit | intended key = the key hit (only if the word is in the dictionary) | 0.5 |
+| **N undone correction** (`lastCorrection` → backspace) | discards the S2 labels of that word | — |
 
-Non si raccoglie: password, campi privati e incognito (`privateNow()`), pagina simboli, swipe, pressioni lunghe e accenti, tastiera in calibrazione (`Calibrator.current != null`), tocchi più lontani di 1,5 tasti dal voluto (come `MAX_AIM_ERROR`).
+Not collected: passwords, private fields and incognito (`privateNow()`), the symbols page, swipes, long presses and accents, the keyboard during calibration (`Calibrator.current != null`), touches farther than 1.5 keys from the intended one (like `MAX_AIM_ERROR`).
 
-Le conferme S3 sono la maggior parte dei tocchi e servono: se si imparasse solo dagli errori, la stima sarebbe distorta (gli errori sono sempre i tocchi più lontani dal centro). Con i tocchi riusciti nel conto il modello resta dov'è quando la correzione è giusta, e gli errori etichettati lo spostano solo dove serve. Si impara dalle coordinate **grezze** (prima di `Bias.correct`) rispetto al tasto voluto, e le etichette dubbie (parola corretta in più di 2 lettere, tasto voluto a più di 1,5 tasti dal tocco) si scartano.
-Implementato in fase 1: nella parola corretta le lettere uguali valgono come conferme, quelle cambiate come errori; le lettere con accento contano come la lettera base.
+The S3 confirmations are most of the touches and they are needed: if the model learnt only from errors, the estimate would be biased (errors are always the touches farthest from the centre). With the successful touches in the count, the model stays where it is when the correction is right, and the labelled errors move it only where needed. It learns from the **raw** coordinates (before `Bias.correct`) relative to the intended key, and doubtful labels (a word corrected in more than 2 letters, an intended key more than 1.5 keys from the touch) are discarded.
+Implemented in phase 1: in the corrected word the letters that are the same count as confirmations, the ones that changed as errors; accented letters count as the base letter.
 
-## 3. Modello: aggiornamento in linea con memoria
+## 3. Model: online update with memory
 
-- Per ogni geometria (orientamento, tastiera divisa, una mano, altezza e larghezza in %) si tiene un insieme di somme: `A` (n×n), `bx`, `by`, il numero di campioni e un'età. n = 3 o 6, come `Bias`.
-- Ogni campione aggiunge `peso · f fᵀ` e `peso · f · errore`; prima si moltiplica tutto per `0,998` (memoria di circa 500 campioni, cioè qualche giorno): l'utente cambia presa, telefono, coperta, e il modello segue.
-- Il **prior** è la calibrazione salvata (o zero se non c'è): regolarizzazione `λ·(c − c₀)`. Con pochi campioni il live resta vicino al test; con tanti segue l'uso reale.
-- Ogni 40 campioni nuovi si risolve (`gauss`, stessa funzione) e si ottiene `c_fit`.
-- Si applica **piano**: `c ← c + 0,3·(c_fit − c)`, al più 0,03 tasti di spostamento per aggiornamento, e comunque dentro ±0,5 tasti (tetto esistente) e ±0,35 tasti dalla calibrazione di partenza.
-- Un aggiornamento si accetta solo se, sugli **ultimi 20 % dei campioni tenuti da parte**, la distanza media dal tasto voluto scende almeno del 3 % (la regola di `fit`, applicata dal vivo). Altrimenti si scarta.
-- `sigma` si aggiorna con la deviazione standard dei residui (EWMA), limitata a 15–90 %.
+- For each geometry (orientation, split keyboard, one hand, height and width in %) a set of sums is kept: `A` (n×n), `bx`, `by`, the number of samples and an age. n = 3 or 6, like `Bias`.
+- Every sample adds `weight · f fᵀ` and `weight · f · error`; first everything is multiplied by `0.998` (a memory of about 500 samples, i.e. a few days): the user changes grip, phone, blanket, and the model follows.
+- The **prior** is the saved calibration (or zero if there is none): regularisation `λ·(c − c₀)`. With few samples the live model stays close to the test; with many it follows real use.
+- Every 40 new samples it is solved (`gauss`, the same function) and `c_fit` is obtained.
+- It is applied **gently**: `c ← c + 0.3·(c_fit − c)`, at most 0.03 keys of movement per update, and in any case within ±0.5 keys (the existing cap) and ±0.35 keys from the starting calibration.
+- An update is accepted only if, on the **last 20% of the samples held back**, the mean distance from the intended key falls by at least 3% (the rule of `fit`, applied live). Otherwise it is discarded.
+- `sigma` is updated with the standard deviation of the residuals (EWMA), limited to 15–90%.
 
-Livello 2 (dopo): scarto per singolo tasto `δ[k] = n/(n+25) · media residui del tasto`, tetto 0,2 tasti, per correggere "la P la prendo sempre troppo in alto".
+Level 2 (later): an offset per single key `δ[k] = n/(n+25) · mean residual of the key`, capped at 0.2 keys, to correct "I always hit the P too high".
 
-## 4. Stati e controlli
+## 4. States and controls
 
 ```
-Osservo (< 80 campioni) → Imparo → Stabile → Deriva → Imparo veloce → Stabile
+Observing (< 80 samples) → Learning → Stable → Drift → Fast learning → Stable
 ```
 
-- **Stabile**: errore piatto, si aggiorna al massimo ogni 200 campioni.
-- **Deriva** (CUSUM sul residuo medio, soglia 0,12 tasti su 150 campioni: cambio di presa, una mano): `α` sale a 0,6 per 100 campioni.
-- **Rollback**: dopo ogni applicazione si confronta `Stats.deleteShare()` su una finestra di 300 tasti con quella prima; se peggiora del 15 % relativo, si torna all'istantanea precedente e si congela per 24 ore.
-- **Interruttore**: *Impostazioni → Calibrazione → Continua a calibrarsi mentre scrivo*. Proposta: attivo da subito se esiste già una calibrazione, altrimenti parte con prior zero e restringimento forte (cambia poco finché non ha 150 campioni).
-- **Ripristina**: un tasto torna alla calibrazione salvata e cancella le somme.
-- La calibrazione guidata (`CalibrationActivity`) resta, e congela il live mentre gira; il suo risultato diventa il nuovo prior.
+- **Stable**: flat error, updated at most every 200 samples.
+- **Drift** (CUSUM on the mean residual, threshold 0.12 keys over 150 samples: a change of grip, one hand): `α` rises to 0.6 for 100 samples.
+- **Rollback**: after every application `Stats.deleteShare()` over a window of 300 keys is compared with the one before; if it gets worse by 15% relative, it goes back to the previous snapshot and freezes for 24 hours.
+- **Switch**: *Settings → Calibration → Keep calibrating while I type*. Proposal: on from the start if a calibration already exists, otherwise it starts with a zero prior and strong shrinkage (it changes little until it has 150 samples).
+- **Reset**: one button returns to the saved calibration and clears the sums.
+- The guided calibration (`CalibrationActivity`) stays, and freezes the live model while it runs; its result becomes the new prior.
 
-## 5. Cosa si modifica per l'utente
+## 5. What changes for the user
 
-1. **Invisibile e automatico**: la correzione del tocco (sezione 3) e `sigma`.
-2. **Invisibile, livello 2**: aree di tocco per tasto. La distanza al tasto `k` si divide per una scala `s_k ∈ [0,9; 1,15]` (cresce per i tasti che l'utente manca verso l'esterno): equivale a ingrandire l'area senza cambiare l'aspetto.
-3. **Visibile, mai senza permesso**: altezza, spazio e larghezza dei tasti, con `advise()` e i dati live (spread, errori verticali/orizzontali). Compare una scheda "Tasti un po' più alti?" con anteprima, Accetta/Non ora; mai due volte in 14 giorni.
-4. **Livello 3, opzionale**: risoluzione dei tocchi ambigui col dizionario. Se due tasti hanno verosimiglianza entro un fattore 2, scegliere quello che continua una parola nota. Oggi lo fa solo il motore di correzione a fine parola; farlo al tocco è più rischioso (cambia ciò che si vede), quindi dietro un interruttore e dopo i test.
+1. **Invisible and automatic**: the touch correction (section 3) and `sigma`.
+2. **Invisible, level 2**: touch areas per key. The distance to key `k` is divided by a scale `s_k ∈ [0.9; 1.15]` (it grows for the keys that the user misses towards the outside): this is equivalent to enlarging the area without changing the appearance.
+3. **Visible, never without permission**: height, spacing and width of the keys, with `advise()` and the live data (spread, vertical/horizontal errors). A card "Slightly taller keys?" appears with a preview, Accept/Not now; never twice in 14 days.
+4. **Level 3, optional**: resolution of ambiguous touches with the dictionary. If two keys have a likelihood within a factor of 2, choose the one that continues a known word. Today only the correction engine does this at the end of a word; doing it at the touch is riskier (it changes what is seen), so it goes behind a switch and after the tests.
 
-## 6. Dati e privacy
+## 6. Data and privacy
 
-- Solo numeri: somme `A, b`, contatori, età, `sigma`. Nessun testo, nessuna lettera in chiaro oltre al tasto voluto sommato nelle somme.
-- Salvati nelle preferenze locali con la versione dello schema (`CALIB_LIVE_STATE`, una voce per geometria, al massimo 6). Niente rete. Incluso nel backup e nei profili come le altre calibrazioni; escluso dal backup parziale se l'utente lo sceglie.
-- Il registro dei campioni recenti (per i controlli sul 20 %) è solo in memoria, massimo 400 punti, e si perde alla chiusura.
+- Numbers only: the sums `A, b`, counters, age, `sigma`. No text, no letter in the clear beyond the intended key added into the sums.
+- Saved in the local preferences with the schema version (`CALIB_LIVE_STATE`, one entry per geometry, at most 6). No network. Included in the backup and in the profiles like the other calibrations; left out of the partial backup if the user chooses so.
+- The log of recent samples (for the 20% checks) is in memory only, at most 400 points, and is lost on closing.
 
-## 7. Dove si mette il codice
+## 7. Where the code goes
 
-| Cosa | File |
+| What | File |
 |---|---|
-| Matematica condivisa (`gauss`, `solve`, errori) estratta | `calibration/Fit.kt` (da `Calibrator`) |
-| `LiveCalibrator`: somme, aggiornamento, controllo sul 20 %, stati, `encode/decode`. Puro, senza Android | `calibration/LiveCalibrator.kt` |
-| Raccolta delle etichette S1/S2/S3/N e passaggio dei punti grezzi | `ime/MetroWinIME.kt` (`Tapped` con `x, y, dxKey, dyKey`), `ui/KeyboardView.kt` (`onTouch` con il punto grezzo) |
-| Applicazione: `kb.setBias(live.bias())`, `kb.setTouchSigma(...)` dopo ogni aggiornamento | `MetroWinIME` (dove si fa già `setBias`) |
-| Chiavi e interruttore | `Prefs.kt` (`CALIB_LIVE_ON`, `CALIB_LIVE_STATE`), `settings` (schermata Calibrazione) |
-| Scheda suggerimenti e ripristino | `settings/CalibrationActivity.kt`, `Stats` nella schermata Statistiche |
-| Testi in tutte le lingue | `res/values*/strings.xml` |
+| Shared mathematics (`gauss`, `solve`, errors) extracted | `calibration/Fit.kt` (from `Calibrator`) |
+| `LiveCalibrator`: sums, update, the 20% check, states, `encode/decode`. Pure, no Android | `calibration/LiveCalibrator.kt` |
+| Collecting the S1/S2/S3/N labels and passing the raw points | `ime/MetroWinIME.kt` (`Tapped` with `x, y, dxKey, dyKey`), `ui/KeyboardView.kt` (`onTouch` with the raw point) |
+| Applying: `kb.setBias(live.bias())`, `kb.setTouchSigma(...)` after every update | `MetroWinIME` (where `setBias` is already done) |
+| Keys and the switch | `Prefs.kt` (`CALIB_LIVE_ON`, `CALIB_LIVE_STATE`), `settings` (the Calibration screen) |
+| Suggestion card and reset | `settings/CalibrationActivity.kt`, `Stats` in the Statistics screen |
+| Texts | `res/values/strings.xml` |
 
-## 8. Prove (come in `CorrectionBenchmarkTest`)
+## 8. Tests (as in `CorrectionBenchmarkTest`)
 
-Un pollice simulato con un campo di scarti noto (offset per posizione + rumore σ 0,3 tasti) scrive frasi; etichette S1/S2/S3 generate come nell'uso reale, con il 20 % di etichette sbagliate.
+A simulated thumb with a known field of offsets (offset by position + noise σ 0.3 keys) types sentences; labels S1/S2/S3 are generated as in real use, with 20% of the labels wrong.
 
-1. L'errore medio dal tasto voluto scende di almeno il 25 % entro 300 tocchi.
-2. Senza scarto reale (dito perfetto) il modello non si sposta oltre 0,05 tasti in 2000 tocchi.
-3. Cambio di presa a metà prova: torna sotto il 110 % del minimo entro 250 tocchi (deriva).
-4. Un aggiornamento che peggiora il 20 % tenuto da parte viene scartato.
-5. Il rollback scatta con un `deleteShare` peggiore del 15 %.
-6. `encode/decode` e prior: dopo il riavvio il modello riparte uguale.
-7. Nulla viene raccolto in campo password, privato o incognito, né durante la calibrazione guidata.
-8. Prestazioni: aggiornamento di un modello a 6 termini sotto 1 ms, nessun lavoro nel `onTouchEvent`.
+1. The mean error from the intended key falls by at least 25% within 300 touches.
+2. With no real offset (a perfect finger) the model does not move beyond 0.05 keys in 2000 touches.
+3. A change of grip halfway through: it is back under 110% of the minimum within 250 touches (drift).
+4. An update that worsens the 20% held back is discarded.
+5. The rollback fires with a `deleteShare` worse by 15%.
+6. `encode/decode` and the prior: after a restart the model starts the same.
+7. Nothing is collected in a password, private or incognito field, nor during the guided calibration.
+8. Performance: updating a 6-term model takes under 1 ms, no work in `onTouchEvent`.
 
-## 9. Fasi
+## 9. Phases
 
-1. **MVP**: S1+S2+N, modello globale (piano/curva) con prior, controllo sul 20 %, tetti, interruttore, ripristino, prove 1–7. Circa 450 righe più i testi.
-2. `sigma` live, deriva, rollback su `deleteShare`, scarti per tasto, aree di tocco per tasto.
-3. Suggerimenti visibili (`advise`), S3, risoluzione col dizionario, dimensione del tocco (`MotionEvent.getSize`) per riconoscere pollice e dito.
+1. **MVP**: S1+S2+N, global model (plane/curve) with a prior, the 20% check, caps, switch, reset, tests 1–7. About 450 lines plus the texts.
+2. Live `sigma`, drift, rollback on `deleteShare`, per-key offsets, touch areas per key.
+3. Visible suggestions (`advise`), S3, resolution with the dictionary, the size of the touch (`MotionEvent.getSize`) to tell thumb from finger.
 
-## 10. Rischi e decisioni aperte
+## 10. Risks and open decisions
 
-- **Etichette sbagliate** (un'autocorrezione errata accettata per distrazione): pesi bassi, regolarizzazione, controllo sul 20 %, rollback.
-- **Effetto "tastiera che si muove sotto le dita"**: la correzione cambia solo dove atterra il tocco, in modo graduale (≤ 0,03 tasti per aggiornamento), mai l'aspetto dei tasti.
-- **Più utenti sullo stesso telefono, mano che cambia**: la memoria di ~500 campioni e lo stato "Deriva" servono a questo.
-- **Da decidere con te**: (a) attivo di default sì/no; (b) se far apparire i suggerimenti visibili o solo mostrarli nella schermata; (c) se includere il livello 3.
+- **Wrong labels** (a wrong autocorrection accepted by distraction): low weights, regularisation, the 20% check, rollback.
+- **The "keyboard moving under the fingers" effect**: the correction changes only where the touch lands, gradually (≤ 0.03 keys per update), never the appearance of the keys.
+- **Several users on the same phone, a changing hand**: the memory of ~500 samples and the "Drift" state are for this.
+- **To be decided with you**: (a) on by default yes/no; (b) whether the visible suggestions should appear or only be shown in the screen; (c) whether to include level 3.

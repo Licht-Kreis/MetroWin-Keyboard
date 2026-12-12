@@ -99,6 +99,11 @@ class KeyboardView(context: Context) : View(context) {
     private var colors: KeyboardColors? = null
     private var shift = 0                        // 0 off, 1 next letter, 2 caps lock
     private var languageName = ""
+    private var languageCode = ""
+    private var languageOthers: List<SpaceLanguage> = emptyList()   // the other languages the suggestions come from
+    private var spaceStats: SpaceStats? = null
+    private var spaceSpeed = false
+    private var spaceCounts = false
     private var enterIcon: Icon = Icon.ENTER
     private var enterLabel: String? = null
     private var backgroundBitmap: Bitmap? = null
@@ -215,7 +220,32 @@ class KeyboardView(context: Context) : View(context) {
     fun setPage(p: KeyboardPage) { page = p; layoutKeys(); requestLayout(); invalidate(); a11y.invalidateRoot() }
     fun setColors(c: KeyboardColors) { if (colors == c) return; colors = c; invalidate() }
     fun setShift(state: Int) { if (shift != state) { shift = state; invalidate() } }
-    fun setLanguageName(name: String) { languageName = name; invalidate() }
+    /**
+     * What the space bar says about the language: [name] (and its short [code]) of the keys, and [others], the languages that the
+     * suggestions also come from, written after it as "English / Español" when there is room.
+     */
+    fun setLanguageName(name: String, others: List<SpaceLanguage> = emptyList(), code: String = "") {
+        if (languageName == name && languageOthers == others && languageCode == code) return
+        languageName = name; languageOthers = others; languageCode = code
+        invalidateSpaces()
+    }
+
+    /** The numbers on the space bar: the speed and the counts of the text typed in this field, either or both, or [stats] null for none. */
+    fun setSpaceStats(stats: SpaceStats?, speed: Boolean, counts: Boolean) {
+        val shown = if (speed || counts) stats else null
+        if (spaceStats == shown && spaceSpeed == speed && spaceCounts == counts) return
+        spaceStats = shown; spaceSpeed = speed; spaceCounts = counts
+        invalidateSpaces()
+    }
+
+    internal fun spaceStatsForTest() = spaceStats
+    internal fun spaceLanguagesForTest() = listOf(languageName) + languageOthers.map { it.name }
+
+    private fun invalidateSpaces() {
+        val spaces = page?.keys?.filter { it.type == KeyType.SPACE }
+        if (spaces.isNullOrEmpty()) { invalidate(); return }
+        for (k in spaces) invalidate(k.left.toInt() - 2, k.top.toInt() - 2, k.right.toInt() + 2, k.bottom.toInt() + 2)
+    }
     fun setEnterAction(icon: Icon, label: String?) { enterIcon = icon; enterLabel = label; invalidate() }
     fun setBackgroundImage(b: Bitmap?, dim: Int) { backgroundBitmap = b; bgDim = dim; invalidate() }
     fun setBehavior(longPress: Boolean, longPressMs: Int, swipe: Boolean, spaceCursor: Boolean, hints: Boolean, preview: Boolean = true) {
@@ -586,7 +616,7 @@ class KeyboardView(context: Context) : View(context) {
             KeyType.ENTER -> if (enterLabel != null) drawLabel(canvas, enterLabel!!, cx, cy, k.height * 0.30f, fg, true) else Icons.draw(canvas, enterIcon, cx, cy, iconSize, iconPaint)
             KeyType.EMOJI -> Icons.draw(canvas, Icon.EMOJI, cx, cy, iconSize, iconPaint)
             KeyType.LANGUAGE -> Icons.draw(canvas, Icon.GLOBE, cx, cy, iconSize, iconPaint)
-            KeyType.SPACE -> if (languageName.isNotEmpty() && k.label != SPACE_RIGHT_HALF) drawLabel(canvas, languageName, cx, cy, k.height * 0.26f, ColorMath.withAlpha(c.text, 0x90), false)
+            KeyType.SPACE -> drawSpace(canvas, k, c)
             KeyType.SYMBOLS, KeyType.SYMBOLS_PAGE -> drawLabel(canvas, k.label, cx, cy, k.height * 0.30f, fg, false)
             KeyType.CHAR -> {
                 val label = if (shift != 0) k.label.uppercase() else k.label
@@ -597,6 +627,58 @@ class KeyboardView(context: Context) : View(context) {
                 }
             }
         }
+    }
+
+    // --- the space bar: the language(s), and the numbers of what is being typed ---------------------------------------------------
+
+    private fun measure(text: String, size: Float): Float {
+        textPaint.typeface = Fonts.light(context); textPaint.textSize = size * textScale
+        return textPaint.measureText(text)
+    }
+
+    /** The lines of numbers that this space bar writes (longest first): all of them on the one bar; counts left and speed right on a split one. */
+    private fun statLines(split: Boolean, rightHalf: Boolean): List<String> {
+        val s = spaceStats ?: return emptyList()
+        val show = SpaceLabels.forHalf(split, rightHalf)
+        val counts = if (spaceCounts && show != SpaceLabels.Show.SPEED)
+            context.getString(com.metrowin.keyboard.R.string.space_counts_long, s.words, s.letters) to context.getString(com.metrowin.keyboard.R.string.space_counts_short, s.words, s.letters)
+        else null
+        val speed = if (spaceSpeed && show != SpaceLabels.Show.COUNTS) {
+            val w = s.wpm
+            if (w != null) context.getString(com.metrowin.keyboard.R.string.space_wpm_long, w) to context.getString(com.metrowin.keyboard.R.string.space_wpm_short, w)
+            else context.getString(com.metrowin.keyboard.R.string.space_wpm_none_long) to context.getString(com.metrowin.keyboard.R.string.space_wpm_none_short)
+        } else null
+        return SpaceLabels.statVariants(counts, speed)
+    }
+
+    private fun drawSpace(canvas: Canvas, k: Key, c: KeyboardColors) {
+        val right = k.label == SPACE_RIGHT_HALF
+        val split = (page?.keys?.count { it.type == KeyType.SPACE } ?: 1) > 1
+        val showLanguage = languageName.isNotEmpty() && !right
+        val lines = statLines(split, right)
+        if (!showLanguage && lines.isEmpty()) return
+        val h = k.height; val cx = k.centerX; val cy = k.centerY
+        val maxW = k.width - dp(14f)
+        val two = showLanguage && lines.isNotEmpty()
+        if (showLanguage) drawLanguages(canvas, cx, if (two) cy - h * 0.14f else cy, maxW, h, c)
+        if (lines.isNotEmpty()) {
+            val size = h * (if (two) 0.20f else 0.24f)
+            val (text, scale) = SpaceLabels.pick(lines, maxW, 0.7f) { measure(it, size) }
+            drawLabel(canvas, text, cx, if (showLanguage) cy + h * 0.21f else cy, size * scale, ColorMath.withAlpha(c.text, 0x78), false)
+        }
+    }
+
+    /** "English", or "English / Español" with the language of the keys first and the others fainter; shorter forms when there is no room. */
+    private fun drawLanguages(canvas: Canvas, cx: Float, cy: Float, maxW: Float, h: Float, c: KeyboardColors) {
+        val own = SpaceLanguage(languageName, languageCode.ifEmpty { languageName.take(2).uppercase() })
+        val size = h * 0.26f
+        val (label, scale) = SpaceLabels.pick(SpaceLabels.languageVariants(own, languageOthers), maxW, 0.72f) { measure(it.text(), size) }
+        val s = size * scale
+        val rest = if (label.others.isEmpty()) "" else LanguageLabel.SEPARATOR + label.others.joinToString(LanguageLabel.SEPARATOR)
+        val ownW = measure(label.current, s); val restW = if (rest.isEmpty()) 0f else measure(rest, s)
+        val left = cx - (ownW + restW) / 2f
+        drawLabel(canvas, label.current, left + ownW / 2f, cy, s, ColorMath.withAlpha(c.text, 0x90), false)
+        if (rest.isNotEmpty()) drawLabel(canvas, rest, left + ownW + restW / 2f, cy, s, ColorMath.withAlpha(c.text, 0x58), false)
     }
 
     private fun drawLabel(canvas: Canvas, text: String, cx: Float, cy: Float, size: Float, color: Int, bold: Boolean) {
