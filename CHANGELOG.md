@@ -5,6 +5,7 @@
 - **Zwielicht Keyboard:** the app and repository are rebranded. The Android application ID is `com.zwielicht.keyboard`; the existing Kotlin namespace `com.metrowin.keyboard` and source paths are intentionally retained to avoid a package-wide migration.
 - **Updates:** the in-app updater now checks `Licht-Kreis/Zwielicht-Keyboard` and prefers `Zwielicht-Keyboard` release assets, while still recognising older MetroWin-named APKs from releases published before the rename.
 - **Backups:** newly created files use the Zwielicht name. The existing backup format identifier is retained so backups from earlier builds remain restorable.
+- **MetroWin Launcher theme integration removed:** the theme-import screen, live-sync receiver, launcher-sync preference and integration documentation are gone. The separate compatibility rule that disables suggestions, automatic capitals and personal learning in the launcher's search field remains.
 
 ## 26.12.09-lc.1
 

@@ -45,7 +45,6 @@ object Home {
         screen("Translate", R.string.screen_translate, R.string.screen_translate_summary),
         screen("Gif", R.string.screen_gif, R.string.screen_gif_summary),
         screen("Voice", R.string.screen_voice, R.string.screen_voice_summary),
-        screen("Launcher", R.string.screen_launcher, R.string.screen_launcher_summary),
         screen("Profiles", R.string.screen_profiles, R.string.screen_profiles_summary),
         screen("Apps", R.string.screen_apps, R.string.screen_apps_summary),
         screen("Words", R.string.screen_words, R.string.screen_words_summary),
@@ -61,7 +60,7 @@ object Home {
 }
 
 /**
- * The home page, as the settings of Windows Phone and MetroWin Launcher: the name of the app in small capitals over large light titles
+ * The home page, in the Windows Phone style: the name of the app in small capitals over large light titles
  * side by side, the next one peeking in at the edge, and a page for each that slides with the finger. The titles follow the pages and
  * can be touched to swing to one.
  */

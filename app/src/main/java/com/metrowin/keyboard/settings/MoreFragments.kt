@@ -165,7 +165,7 @@ object SettingsIndex {
     val xmls = linkedMapOf(
         "Languages" to R.xml.prefs_languages, "Appearance" to R.xml.prefs_appearance, "Size" to R.xml.prefs_size, "Typing" to R.xml.prefs_typing,
         "Suggestions" to R.xml.prefs_suggestions, "Japanese" to R.xml.prefs_japanese, "Feedback" to R.xml.prefs_feedback, "Clipboard" to R.xml.prefs_clipboard, "Translate" to R.xml.prefs_translate,
-        "Gif" to R.xml.prefs_gif, "Voice" to R.xml.prefs_voice, "Launcher" to R.xml.prefs_launcher, "Backup" to R.xml.prefs_backup,
+        "Gif" to R.xml.prefs_gif, "Voice" to R.xml.prefs_voice, "Backup" to R.xml.prefs_backup,
     )
 
     class Hit(val screen: String, val title: String, val summary: String, val key: String?)

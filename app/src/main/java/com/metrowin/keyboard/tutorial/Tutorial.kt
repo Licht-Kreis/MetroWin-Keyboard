@@ -55,7 +55,6 @@ object Tutorial {
         TutorialPage("morewords", R.string.tut_morewords_title, R.string.tut_morewords_body, since = 6),
         TutorialPage("turnstile", R.string.tut_turnstile_title, R.string.tut_turnstile_body, since = 6),
         TutorialPage("privacy", R.string.tut_privacy_title, R.string.tut_privacy_body),
-        TutorialPage("launcher", R.string.tut_launcher_title, R.string.tut_launcher_body),
     )
 
     /** Where to start for someone who has seen the tutorial up to version [seen]: the first page added after it, or the start. */

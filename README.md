@@ -55,7 +55,7 @@ Compared with the original MetroWin Keyboard (version 26.2S). The full list is i
 
 - A Japanese **kana keyboard** (flick or 12-key) beside the QWERTY one, and fuller kana-to-kanji conversion with a real dictionary.
 
-The typing engine, smart correction, calibration, clipboard, translation, GIFs, emoji, voice typing, backup, the other 17 layouts and the three looks build on the original project. The launcher theme import and live theme synchronization are being removed; a small compatibility exception still disables correction and learning in MetroWin Launcher search fields.
+The typing engine, smart correction, calibration, clipboard, translation, GIFs, emoji, voice typing, backup, the other 17 layouts and the three looks build on the original project. The launcher theme import and live theme synchronization have been removed; a small compatibility exception still disables suggestions, automatic capitals and personal learning in MetroWin Launcher search fields.
 
 ## Install
 

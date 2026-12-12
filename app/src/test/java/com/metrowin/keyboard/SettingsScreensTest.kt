@@ -19,7 +19,7 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SettingsScreensTest {
     private val screens = listOf(
-        "Languages", "Appearance", "Size", "Typing", "Suggestions", "Japanese", "Feedback", "Clipboard", "Gif", "Translate", "Voice", "Launcher", "Backup", "Update", "About", "Projects", "Profiles", "Apps", "Words", "Stats", "Search",
+        "Languages", "Appearance", "Size", "Typing", "Suggestions", "Japanese", "Feedback", "Clipboard", "Gif", "Translate", "Voice", "Backup", "Update", "About", "Projects", "Profiles", "Apps", "Words", "Stats", "Search",
     ).map { "com.metrowin.keyboard.settings.${it}Fragment" }
 
     @Test fun calibrationScreenOpens() {

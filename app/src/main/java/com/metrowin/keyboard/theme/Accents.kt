@@ -1,6 +1,6 @@
 package com.metrowin.keyboard.theme
 
-/** The 20 accent colours of Windows Phone 8, in the order of its colour picker; the same list and order as MetroWin Launcher. */
+/** The 20 accent colours of Windows Phone 8, in the order of its original colour picker. */
 object Accents {
     val metro: IntArray = intArrayOf(
         0xFFA4C400.toInt(), 0xFF60A917.toInt(), 0xFF008A00.toInt(), 0xFF00ABA9.toInt(), 0xFF1BA1E2.toInt(),

@@ -33,8 +33,6 @@
     <string name="screen_gif_summary">Choose where GIFs come from</string>
     <string name="screen_voice">Voice typing</string>
     <string name="screen_voice_summary">Dictation and transcription</string>
-    <string name="screen_launcher">MetroWin Launcher</string>
-    <string name="screen_launcher_summary">Follow the launcher\'s look</string>
     <string name="screen_about">Privacy and about</string>
     <string name="screen_about_summary">What stays on your phone</string>
     <string name="pref_languages_title">Active languages</string>
@@ -244,16 +242,6 @@
     <string name="voice_permission">Allow the microphone to use voice typing</string>
     <string name="voice_unavailable">No speech recogniser on this phone</string>
     <string name="voice_error">Voice error %1$d</string>
-    <string name="pref_launcher_status_title">MetroWin Launcher</string>
-    <string name="launcher_found">Found on this phone</string>
-    <string name="launcher_missing">Not installed</string>
-    <string name="pref_launcher_sync_title">Follow the launcher\'s look</string>
-    <string name="pref_launcher_sync_summary">Takes the style, dark/light and accent the launcher sends</string>
-    <string name="pref_launcher_import_title">Import a launcher theme file…</string>
-    <string name="pref_launcher_import_summary">The \"theme\" the launcher exports from its settings</string>
-    <string name="pref_launcher_open_title">Open MetroWin Launcher</string>
-    <string name="theme_imported">Theme applied</string>
-    <string name="theme_invalid">That is not a MetroWin theme file</string>
     <string name="about_privacy_title">Privacy</string>
     <string name="about_privacy_text">No analytics, no ads, no trackers. What you type, what the keyboard learns and your clipboard stay on this phone and are excluded from backups. The internet is used only to fetch GIFs from the source you chose, when you open the GIF panel; the microphone only for voice typing.</string>
     <string name="about_version_title">Version</string>
@@ -380,8 +368,6 @@
     <string name="tut_turnstile_body">A small Windows Phone touch, off by default (Settings → Appearance → Turnstile animation). The keys swing in when the keyboard appears, when you switch to symbols and when you come back from the emoji, and the suggestions fade in the first time.</string>
     <string name="tut_privacy_title">Your privacy</string>
     <string name="tut_privacy_body">No trackers, no analytics. What you type, what the keyboard learns and your clipboard stay on this phone and are left out of backups. Nothing is learned in password fields. The internet is used only for GIFs and translation, when you ask, and the microphone only for voice typing. You can export or erase what was learned in Settings → Suggestions.</string>
-    <string name="tut_launcher_title">With MetroWin Launcher</string>
-    <string name="tut_launcher_body">The keyboard shares the launcher\'s three looks and 20 colours, can import its theme file (Settings → MetroWin Launcher), and keeps out of the way in the launcher\'s search box: no correction and nothing learned there.</string>
     <string name="setup_tutorial_title">Tutorial</string>
     <string name="setup_tutorial_summary">What the keyboard can do</string>
     <string name="setup_tutorial_new">New sections since you last looked</string>

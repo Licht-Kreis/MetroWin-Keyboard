@@ -45,7 +45,6 @@ import com.metrowin.keyboard.engine.WordSuggestions
 import com.metrowin.keyboard.feedback.Feedback
 import com.metrowin.keyboard.gif.GifItem
 import com.metrowin.keyboard.gif.GifRepository
-import com.metrowin.keyboard.integration.LauncherLink
 import com.metrowin.keyboard.layout.Key
 import com.metrowin.keyboard.layout.KeyType
 import com.metrowin.keyboard.layout.KeyboardBuilder
@@ -90,12 +89,15 @@ import java.util.concurrent.Executors
 /** The most suggestions the bar holds: three in view and, with the setting on, up to seven more in pages the finger slides in. */
 private const val MAX_SLOTS = 12     // the strip of suggestions: four sets of three
 
+// Keep correction and personal learning out of the legacy MetroWin Launcher app-list search field.
+private const val METROWIN_LAUNCHER_PACKAGE = "com.metrowin.launcher"
+
 private const val TURNSTILE_FIRST_MS = 260L
 private const val TURNSTILE_PAGE_MS = 190L
 private const val TURNSTILE_ANGLE = -62f
 
 /**
- * The MetroWin keyboard. This class owns the text logic: what is being typed (the composing word), when a word ends, what is
+ * The Zwielicht keyboard. This class owns the text logic: what is being typed (the composing word), when a word ends, what is
  * corrected, learned and suggested, and it connects the keys, the bar and the panels to the app being typed in.
  */
 open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.Listener {
@@ -252,7 +254,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         root.addView(actionRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (resources.displayMetrics.density * 38).toInt()))
         root.addView(strip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (resources.displayMetrics.density * 100).toInt()))
         root.addView(frame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        // Android 15 draws the keyboard window edge to edge, behind the navigation bar (or behind the launcher's own bar drawn there).
+        // Android 15 draws the keyboard window edge to edge, behind the navigation bar (or behind an app-drawn navigation bar).
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             // Also the caption bar: with the three buttons in landscape the system reports the strip where it draws its keyboard buttons
             // (the hide arrow and the language globe) there, not as a navigation bar, and it would cover the bottom row of keys.
@@ -368,7 +370,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
             }
             else -> Field.NONE
         }
-        inLauncher = LauncherLink.isLauncher(info?.packageName)
+        inLauncher = info?.packageName == METROWIN_LAUNCHER_PACKAGE
         pkg = info?.packageName
         val noSuggestions = t and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0
         // In the launcher's search box a word is not a sentence: no completion, correction or learning there.
