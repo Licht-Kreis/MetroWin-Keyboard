@@ -1,4 +1,4 @@
-<h1 align="center">MetroWin Keyboard</h1>
+<h1 align="center">Zwielicht Keyboard</h1>
 
 <p align="center">
   <b>The Windows Phone keyboard, on Android, with a sound for every kind of key, suggestions almost everywhere and a split layout for tablets and foldables.</b><br>
@@ -14,7 +14,7 @@
 
 <p align="center"><b>English</b></p>
 
-> **This is a fork.** It is based on [MetroWin Keyboard](https://github.com/developerkenshi-coder/MetroWin-Keyboard) by developerkenshi-coder, whose work this project builds on and whose design it keeps. It still has the original's application id (`com.metrowin.keyboard`), so **it cannot be installed next to the original**: installing one over the other needs the same signing key, or an uninstall first (use *Backup* to carry your settings across). It is not affiliated with or endorsed by the original project. See [What is different](#what-is-different) for exactly what was added and changed.
+> **This is a fork.** It is based on [MetroWin Keyboard](https://github.com/developerkenshi-coder/MetroWin-Keyboard) by developerkenshi-coder, whose work this project builds on and whose design it keeps. Zwielicht Keyboard has its own Android application ID (`com.zwielicht.keyboard`) while retaining the original Kotlin namespace (`com.metrowin.keyboard`) to avoid a package-wide source move. It can therefore be installed alongside the original; settings and app data remain separate. Use *Backup* to carry your settings across. It is not affiliated with or endorsed by the original project. See [What is different](#what-is-different) for exactly what was added and changed.
 
 <p align="center"><img src="docs/screenshots/looks.png" width="92%" alt="Classic, Modern Glass and Modern Droid"></p>
 
@@ -45,7 +45,7 @@ Compared with the original MetroWin Keyboard (version 26.2S). The full list is i
 
 **Changed**
 
-- **Updates come from this fork.** The update check (and the *Settings → Updates* screen) now looks at [Licht-Kreis/MetroWin-Keyboard](https://github.com/Licht-Kreis/MetroWin-Keyboard), not the original project.
+- **Updates come from this fork.** The update check (and the *Settings → Updates* screen) now looks at [Licht-Kreis/Zwielicht-Keyboard](https://github.com/Licht-Kreis/Zwielicht-Keyboard), not the original project.
 - **The "Other projects" screen is now "On GitHub"**: the author's profile ([Reisbyfe](https://github.com/Reisbyfe)) and the [Licht Kreis](https://github.com/Licht-Kreis) organization.
 - **Suggestions show almost everywhere.** Before, the bar worked only in plain text fields and went blank wherever an app asked for "no suggestions", as some apps do in their search, chat and login fields. Now the words show in every field where words are typed, never in password fields. That request is about corrections, which stay off in those fields; *Always show suggestions* (on by default) can be turned off to respect it fully. E-mail and web address fields get completion only: no correction and no learning, and nothing is guessed before the first letter. Number and phone pads and fields that take raw keys show nothing, as before.
 - **The bar is steadier.** A second language that is still loading no longer holds up the words of the language you are typing in, and a failure in the engine shows what you typed instead of leaving the bar stale or empty.
@@ -55,17 +55,17 @@ Compared with the original MetroWin Keyboard (version 26.2S). The full list is i
 
 - A Japanese **kana keyboard** (flick or 12-key) beside the QWERTY one, and fuller kana-to-kanji conversion with a real dictionary.
 
-Everything else is as in the original: the typing engine, smart correction, calibration, clipboard, translation, GIFs, emoji, voice typing, backup, the launcher integration, the other 17 layouts and the three looks.
+The typing engine, smart correction, calibration, clipboard, translation, GIFs, emoji, voice typing, backup, the other 17 layouts and the three looks build on the original project. The launcher theme import and live theme synchronization are being removed; a small compatibility exception still disables correction and learning in MetroWin Launcher search fields.
 
 ## Install
 
 You can check the releases tab on this repository or build it from source (below), then open the APK on your phone (allow your browser or file manager to install unknown apps).
 
-1. Open **MetroWin Keyboard**. A guided set-up turns the keyboard on and selects it, noticing by itself when each step is done.
+1. Open **Zwielicht Keyboard**. A guided set-up turns the keyboard on and selects it, noticing by itself when each step is done.
 2. A tutorial is in the app and inside the keyboard (the three dots, then **?**).
-3. The keyboard looks for new versions of **this fork** every 12 hours (*Settings → Updates*, can be switched off). Keep in mind that it has the same application id as the original, so the two cannot be installed together.
+3. The keyboard looks for new versions of **this fork** every 12 hours (*Settings → Updates*, can be switched off). It has a separate application ID from the original, so both apps can be installed together; their settings and app data are separate.
 
-**Publishing a release that the keyboard will find:** a tag like `v26.12.10-lc.1` (the build takes its version from the tag of the commit, or from the date and the next number of the day if the commit is not tagged), a GitHub release that is neither a draft nor a pre-release, with the release `.apk` attached (any name ending in `.apk`; one named like `MetroWin-Keyboard-LightCircle-<version>-release.apk` is preferred, debug and unsigned ones are never offered). The keyboard picks the highest version among the releases, not the one GitHub marks "latest", and checks the downloaded file against the SHA-256 that GitHub states for it (and against a `SHA256SUMS` file if the release has one). A phone is offered an update only if its version number is lower, and Android only installs it if it is signed with the same key.
+**Publishing a release that the keyboard will find:** a tag like `v26.12.10-lc.1` (the build takes its version from the tag of the commit, or from the date and the next number of the day if the commit is not tagged), a GitHub release that is neither a draft nor a pre-release, with the release `.apk` attached (any name ending in `.apk`; one named like `Zwielicht-Keyboard-LightCircle-<version>-release.apk` is preferred, debug and unsigned ones are never offered). The keyboard picks the highest version among the releases, not the one GitHub marks "latest", and checks the downloaded file against the SHA-256 that GitHub states for it (and against a `SHA256SUMS` file if the release has one). A phone is offered an update only if its version number is lower, and Android only installs it if it is signed with the same key.
 
 Android 8.0 (API 26) or newer.
 

@@ -146,7 +146,7 @@ class BackupFragment : BaseFragment(R.xml.prefs_backup, R.string.screen_backup) 
     }
 
     override fun setup() {
-        click("backup_create") { create.launch("metrowin-keyboard-backup-" + java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date()) + ".zip") }
+        click("backup_create") { create.launch("zwielicht-keyboard-backup-" + java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date()) + ".zip") }
         click("backup_restore") { pick.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) }
         click("backup_folder_pick") { pickFolder.launch(null) }
         findPreference<androidx.preference.ListPreference>("backup_auto")?.setOnPreferenceChangeListener { _, _ ->
@@ -387,7 +387,7 @@ class SuggestionsFragment : BaseFragment(R.xml.prefs_suggestions, R.string.scree
             if (v == true && ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) contactsAsk.launch(Manifest.permission.READ_CONTACTS)
             true
         }
-        click("export_learned") { export.launch("metrowin-keyboard-learned.txt") }
+        click("export_learned") { export.launch("zwielicht-keyboard-learned.txt") }
         click("clear_learned") {
             AlertDialog.Builder(requireContext()).setMessage(R.string.clear_learned_confirm)
                 .setPositiveButton(R.string.ok) { _, _ -> app.clearLearned(); toast(R.string.cleared) }

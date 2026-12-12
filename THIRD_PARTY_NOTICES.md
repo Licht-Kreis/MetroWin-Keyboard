@@ -27,7 +27,7 @@ AndroidX (core, appcompat, preference, recyclerview), Apache License 2.0. Tests 
 
 GIPHY, Tenor, Klipy, Imgur, Google Translate, Google Cloud Translation, DeepL, LibreTranslate and MyMemory are third-party services with their own terms; the keyboard only calls the one you choose, when you ask.
 
-Windows Phone is a trademark of Microsoft Corporation. MetroWin Keyboard is an independent project, not affiliated with or endorsed by Microsoft or Google.
+Windows Phone is a trademark of Microsoft Corporation. Zwielicht Keyboard is an independent fork based on MetroWin Keyboard; it is not affiliated with or endorsed by Microsoft, Google or the original project author.
 
 ## Japanese conversion dictionary
 

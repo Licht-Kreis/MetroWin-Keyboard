@@ -9,7 +9,7 @@ import org.json.JSONObject
  */
 object Repo {
     const val OWNER = "Licht-Kreis"
-    const val NAME = "MetroWin-Keyboard"
+    const val NAME = "Zwielicht-Keyboard"
     const val LATEST = "https://api.github.com/repos/$OWNER/$NAME/releases/latest"
 
     /**
@@ -196,14 +196,20 @@ class UpdateChecker(private val get: (String) -> String) {
 
     companion object {
         /**
-         * How well a file name is a keyboard to install, or null when it is not one: any .apk but a debug, unsigned or test build; the ones
-         * named like this app ("MetroWin…") and for release ("…-release.apk") are preferred when a release has several.
+         * How well a file name is a keyboard to install, or null when it is not one: any .apk but a debug, unsigned or test build.
+         * Zwielicht names are preferred; MetroWin names remain recognised for releases published before the repository was renamed.
+         * Release builds are preferred when a release has several assets.
          */
         fun apkScore(name: String): Int? {
             val n = name.lowercase()
             if (!n.endsWith(".apk")) return null
             if (n.contains("debug") || n.contains("unsigned") || n.contains("androidtest")) return null
-            return (if (n.startsWith("metrowin")) 4 else 0) + (if (n.contains("release")) 2 else 0)
+            val productScore = when {
+                n.startsWith("zwielicht") -> 4
+                n.startsWith("metrowin") -> 2
+                else -> 0
+            }
+            return productScore + (if (n.contains("release")) 2 else 0)
         }
 
         /** The checksum of [file] in a SHA256SUMS text ("hash  name" lines), or null. */

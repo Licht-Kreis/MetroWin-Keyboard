@@ -19,7 +19,8 @@ import java.util.Locale
  */
 object AutoBackup {
     private const val JOB_ID = 4413
-    private const val PREFIX = "metrowin-keyboard-auto-"
+    private const val PREFIX = "zwielicht-keyboard-auto-"
+    private const val LEGACY_PREFIX = "metrowin-keyboard-auto-"
     private const val KEEP = 5
 
     fun sync(c: Context) {
@@ -52,7 +53,7 @@ object AutoBackup {
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId)
         val mine = ArrayList<Pair<String, Long>>()
         c.contentResolver.query(children, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_LAST_MODIFIED), null, null, null)?.use { cur ->
-            while (cur.moveToNext()) if (cur.getString(1).startsWith(PREFIX)) mine += cur.getString(0) to cur.getLong(2)
+            while (cur.moveToNext()) if (cur.getString(1).startsWith(PREFIX) || cur.getString(1).startsWith(LEGACY_PREFIX)) mine += cur.getString(0) to cur.getLong(2)
         }
         mine.sortedByDescending { it.second }.drop(KEEP).forEach { runCatching { DocumentsContract.deleteDocument(c.contentResolver, DocumentsContract.buildDocumentUriUsingTree(tree, it.first)) } }
     }

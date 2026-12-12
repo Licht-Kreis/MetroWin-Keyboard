@@ -22,7 +22,7 @@ object Net {
         try {
             c.requestMethod = method
             c.connectTimeout = 8000; c.readTimeout = 15000; c.instanceFollowRedirects = true
-            c.setRequestProperty("User-Agent", "MetroWinKeyboard")
+            c.setRequestProperty("User-Agent", "ZwielichtKeyboard")
             headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
             if (body != null) {
                 c.doOutput = true
@@ -56,7 +56,7 @@ object Net {
         require(url.startsWith("https://")) { "Only https addresses are used" }
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 8000; c.readTimeout = 10000; c.instanceFollowRedirects = true
-        c.setRequestProperty("User-Agent", "MetroWinKeyboard")
+        c.setRequestProperty("User-Agent", "ZwielichtKeyboard")
         if (c.responseCode !in 200..299) { c.disconnect(); throw IOException("HTTP ${c.responseCode}") }
         return c.inputStream
     }

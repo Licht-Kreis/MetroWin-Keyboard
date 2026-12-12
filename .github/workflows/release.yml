@@ -24,7 +24,7 @@ jobs:
       - run: ./gradlew testDebugUnitTest assembleRelease
       - name: Name and checksum
         run: |
-          # The build names the file itself (MetroWin-Keyboard-LightCircle-<version>-release.apk) and takes the version from the tag
+          # The build names the file itself (Zwielicht-Keyboard-LightCircle-<version>-release.apk) and takes the version from the tag
           # of the commit, so the file name, the version inside it and the tag agree. The in-app updater accepts this name.
           mkdir out
           cp app/build/outputs/apk/release/*-release.apk out/

@@ -21,6 +21,7 @@ import java.util.zip.ZipOutputStream
  * is checked before anything is touched: only known folders, no path that leaves them, and a limit on the size.
  */
 object Backup {
+    // This on-disk identifier is intentionally retained so backups made by earlier MetroWin builds remain restorable.
     private const val FORMAT = "metrowin-keyboard-backup"
     private const val VERSION = 1
     private const val JSON = "backup.json"
@@ -115,7 +116,7 @@ object Backup {
                 }
             }
             val meta = json ?: throw Invalid("no description")
-            if (meta.optString("format") != FORMAT || meta.optInt("version") !in 1..VERSION) throw Invalid("not a MetroWin Keyboard backup")
+            if (meta.optString("format") != FORMAT || meta.optInt("version") !in 1..VERSION) throw Invalid("not a Zwielicht Keyboard backup")
             val prefs = meta.getJSONArray("prefs")
             // An old backup has no list of parts: it holds everything.
             val held = meta.optJSONArray("parts")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } ?: PARTS.keys

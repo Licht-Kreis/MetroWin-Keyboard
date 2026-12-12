@@ -15,5 +15,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "MetroWin-Keyboard"
+rootProject.name = "Zwielicht-Keyboard"
 include(":app")

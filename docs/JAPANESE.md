@@ -1,4 +1,4 @@
-# Japanese on the MetroWin keyboard
+# Japanese on Zwielicht Keyboard
 
 Add **日本語** in *Settings → Languages and dictionaries*. You type rōmaji on the QWERTY keys and it becomes kana as you type
 (*konnichiha* → こんにちは, *kitte* → きって, *nn* → ん); a dictionary on the phone turns the kana into kanji. Nothing is sent anywhere.

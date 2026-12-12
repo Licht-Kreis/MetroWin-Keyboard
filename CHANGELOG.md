@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Zwielicht Keyboard:** the app and repository are rebranded. The Android application ID is `com.zwielicht.keyboard`; the existing Kotlin namespace `com.metrowin.keyboard` and source paths are intentionally retained to avoid a package-wide migration.
+- **Updates:** the in-app updater now checks `Licht-Kreis/Zwielicht-Keyboard` and prefers `Zwielicht-Keyboard` release assets, while still recognising older MetroWin-named APKs from releases published before the rename.
+- **Backups:** newly created files use the Zwielicht name. The existing backup format identifier is retained so backups from earlier builds remain restorable.
+
 ## 26.12.09-lc.1
 
 - **The settings turn like Windows Phone pages:** opening any screen turns the old one away and swings the new one in (the turnstile: 250 ms out, 350 ms in, around a hinge a little left of the page), with the big title in step; going back does the same the other way round. The settings also swing in when the app starts, and so do the tour, the guide and the test screens. Off with *Settings → Appearance → Animations in the settings*, and wherever the system's animations are off.
@@ -29,7 +35,7 @@
 - **More than three suggestions:** up to ten; three in view, the rest in pages that the finger slides in sideways while the microphone, the three dots and the quick button stay put; small dots under the words show there are more. The engine now offers up to nine words for a typed word (it was six). *Settings → Suggestions and learning → More suggestions*.
 - **Turnstile animation (off by default):** the keys swing in like a Windows Phone turnstile when the keyboard appears, when you switch to symbols and when you come back from the emoji or another panel; the suggestions fade in the first time. Short, and skipped when the system's animations are off. *Settings → Appearance → Turnstile animation*.
 - **The quick button can be removed:** *None* in *Settings → Typing → Quick button*; the suggestions get its room and the clipboard stays in the toolbox.
-- **Updates from this fork:** the update check now asks `Licht-Kreis/MetroWin-Keyboard`.
+- **Updates from this fork:** the update check now asks `Licht-Kreis/Zwielicht-Keyboard`.
 - **"On GitHub" replaces "Other projects":** the author's profile and the Licht Kreis organization.
 - **Tutorial pages** for the sound per key, the split keyboard, Japanese, more suggestions and the turnstile; the voice page is brought up to date.
 
