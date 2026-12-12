@@ -95,6 +95,8 @@ jobs:
       - name: Prepare Japanese dictionary dependencies
         shell: bash
         run: |
+          set -euo pipefail
+
           sudo apt-get update
           sudo apt-get install -y bzip2
 
@@ -107,12 +109,15 @@ jobs:
         run: |
           set -euo pipefail
 
-          tools/ja/fetch_and_build.sh
+          # Execute through Bash instead of relying on the
+          # executable permission stored in Git.
+          bash tools/ja/fetch_and_build.sh
 
-          # Do not continue if the dictionary wasn't generated.
+          # Ensure the dictionary was generated successfully.
           test -s app/src/main/assets/ja/core.mwj
 
           echo "Japanese dictionary successfully generated."
+
           ls -lh app/src/main/assets/ja/core.mwj
 
       # --------------------------------------------------
