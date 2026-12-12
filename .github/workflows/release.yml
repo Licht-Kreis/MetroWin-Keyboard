@@ -9,12 +9,12 @@ name: Release
 on:
   push:
     tags:
-      - 'v*'
+      - "v*"
 
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Existing release tag to build, e.g. v26.12.2S'
+        description: "Existing release tag to build, e.g. v26.12.2S"
         required: true
         type: string
 
@@ -57,7 +57,7 @@ jobs:
         uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
@@ -89,7 +89,34 @@ jobs:
           fi
 
       # --------------------------------------------------
-      # 4. PREPARE SIGNING KEYSTORE
+      # 4. BUILD BUNDLED JAPANESE DICTIONARY
+      # --------------------------------------------------
+
+      - name: Prepare Japanese dictionary dependencies
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bzip2
+
+          python3 --version
+          curl --version
+          bunzip2 --help >/dev/null
+
+      - name: Build bundled Japanese dictionary
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          tools/ja/fetch_and_build.sh
+
+          # Do not continue if the dictionary wasn't generated.
+          test -s app/src/main/assets/ja/core.mwj
+
+          echo "Japanese dictionary successfully generated."
+          ls -lh app/src/main/assets/ja/core.mwj
+
+      # --------------------------------------------------
+      # 5. PREPARE SIGNING KEYSTORE
       # --------------------------------------------------
 
       - name: Prepare signing keystore
@@ -173,14 +200,32 @@ jobs:
           test -s keystore.properties
 
       # --------------------------------------------------
-      # 5. BUILD AND TEST
+      # 6. BUILD AND TEST
       # --------------------------------------------------
 
       - name: Run unit tests and build release APK
         run: ./gradlew testDebugUnitTest assembleRelease
 
+      - name: Verify bundled Japanese dictionary
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          APK=$(find app/build/outputs/apk/release \
+            -maxdepth 1 -name 'Zwielicht-Keyboard-*.apk' \
+            -print -quit)
+
+          test -n "$APK"
+
+          if ! unzip -l "$APK" | grep -q 'assets/ja/core.mwj'; then
+            echo "::error::Japanese dictionary missing from release APK!"
+            exit 1
+          fi
+
+          echo "Japanese dictionary successfully included in APK."
+
       # --------------------------------------------------
-      # 6. REMOVE SIGNING MATERIAL
+      # 7. REMOVE SIGNING MATERIAL
       # --------------------------------------------------
 
       - name: Remove temporary signing files
@@ -190,7 +235,7 @@ jobs:
           rm -f -- release.jks keystore.properties
 
       # --------------------------------------------------
-      # 7. NAME APK AND GENERATE CHECKSUMS
+      # 8. NAME APK AND GENERATE CHECKSUMS
       # --------------------------------------------------
 
       - name: Package release APK
@@ -226,7 +271,7 @@ jobs:
           echo "SHA-256 checksum generated."
 
       # --------------------------------------------------
-      # 8. PUBLISH GITHUB RELEASE
+      # 9. PUBLISH GITHUB RELEASE
       # --------------------------------------------------
 
       - name: Publish GitHub Release
