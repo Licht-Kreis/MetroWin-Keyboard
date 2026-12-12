@@ -27,6 +27,10 @@ class UpdateCheckerTest {
         assertFalse(Versions.isNewer("26.0.9S", "26.1S"))
         assertFalse("a name without numbers is never an update", Versions.isNewer("nightly", "26.1S"))
         assertTrue(Versions.isNewer("26.10S", "26.9S"))
+        assertTrue("a new monthly stable release supersedes the old LightCircle date version", Versions.isNewer("26.12S", "26.12.10-lc.1"))
+        assertTrue(Versions.isNewer("26.12.2S", "26.12S"))
+        assertTrue(Versions.isNewer("27.1S", "26.12.31-lc.1"))
+        assertTrue(Versions.isNewer("26.12.10-lc.2", "26.12.10-lc.1"))
     }
 
     @Test fun theLatestReleaseIsReadFromItsFiles() {
@@ -90,6 +94,14 @@ class UpdateCheckerTest {
         assertTrue(both.indexOf("26.2S") < both.indexOf("26.1S")); assertFalse(both.contains("Old."))
     }
 
+    @Test fun theNewMonthlyStableVersionUpdatesAnInstalledLightCircleBuild() {
+        val release = UpdateChecker { list(fork("26.12S")) }.newerThan("26.12.10-lc.1")
+        assertEquals("26.12S", release!!.version)
+        val notes = Changelog.since("## 26.12S\n- The first Zwielicht stable release.\n\n## 26.12.10-lc.1\n- Previous LightCircle release.", "26.12.10-lc.1", "26.12S")
+        assertTrue(notes.startsWith("26.12S"))
+        assertFalse(notes.contains("Previous LightCircle"))
+    }
+
     @Test fun anUpdateCarriesTheChangelogOrFallsBackToTheReleaseText() {
         val withLog = UpdateChecker { if (it == Repo.RELEASES) release() else md }.newerThan("26.1S")!!
         assertTrue(withLog.notes.startsWith("26.2S"))
@@ -109,24 +121,33 @@ class UpdateCheckerTest {
 
     private val digest = "15c1c23ecc5d74eb8e81eb7de5873750c1e511483a4c88345ab0885b7e9eb526"
 
-    /** A release as GitHub lists it for this fork: the file is "Zwielicht-Keyboard-LightCircle-<version>-release.apk", there is no SHA256SUMS, and GitHub states the digest. */
+    /** A release as GitHub lists it: the current asset uses the exact app/version name; legacy releases retain their old asset names. */
     private fun fork(version: String, date: String = "2026-12-10", prerelease: Boolean = false, draft: Boolean = false, assets: List<String>? = null): String {
         val tag = "v$version"
-        val files = (assets ?: listOf("Zwielicht-Keyboard-LightCircle-$version-release.apk")).joinToString(",") {
+        val defaultAsset = if (version.contains("-lc.")) "Zwielicht-Keyboard-LightCircle-$version-release.apk" else "Zwielicht-Keyboard-$version.apk"
+        val files = (assets ?: listOf(defaultAsset)).joinToString(",") {
             """{"name":"$it","browser_download_url":"${Repo.DOWNLOADS}$tag/$it","size":9876543,"digest":"sha256:$digest"}"""
         }
-        return """{"tag_name":"$tag","name":"Zwielicht Keyboard LightCircle $version","draft":$draft,"prerelease":$prerelease,"published_at":"${date}T10:00:00Z","body":"notes of $version","assets":[$files]}"""
+        val title = if (version.contains("-lc.")) "Zwielicht Keyboard LightCircle $version" else "Zwielicht Keyboard $version"
+        return """{"tag_name":"$tag","name":"$title","draft":$draft,"prerelease":$prerelease,"published_at":"${date}T10:00:00Z","body":"notes of $version","assets":[$files]}"""
     }
 
     private fun list(vararg releases: String) = releases.joinToString(",", "[", "]")
 
-    @Test fun theForksOwnFileNamesAreRecognised() {
-        val r = UpdateChecker { list(fork("26.12.10-lc.1")) }.latest()!!
-        assertEquals("26.12.10-lc.1", r.version); assertEquals("v26.12.10-lc.1", r.tag)
-        assertEquals("Zwielicht-Keyboard-LightCircle-26.12.10-lc.1-release.apk", r.apkName)
+    @Test fun theForksCurrentFileNameIsRecognised() {
+        val r = UpdateChecker { list(fork("26.12S")) }.latest()!!
+        assertEquals("26.12S", r.version); assertEquals("v26.12S", r.tag)
+        assertEquals("Zwielicht-Keyboard-26.12S.apk", r.apkName)
         assertNull("this fork publishes no SHA256SUMS", r.sumsUrl)
         assertEquals("GitHub's digest of the file is kept", digest, r.sha256)
         assertEquals(r, Release.fromJson(r.toJson()))
+    }
+
+    @Test fun oldZwielichtAndMetroWinReleaseAssetNamesRemainRecognised() {
+        val zwielichtOld = "Zwielicht-Keyboard-LightCircle-26.12.10-lc.1-release.apk"
+        val metrowinOld = "MetroWin-Keyboard-LightCircle-26.12.10-lc.1-release.apk"
+        assertEquals(zwielichtOld, UpdateChecker { list(fork("26.12.10-lc.1", assets = listOf(zwielichtOld))) }.latest()!!.apkName)
+        assertEquals(metrowinOld, UpdateChecker { list(fork("26.12.10-lc.1", assets = listOf(metrowinOld))) }.latest()!!.apkName)
     }
 
     @Test fun twoTagsOnOneCommitCannotHideTheNewerOne() {
@@ -161,12 +182,14 @@ class UpdateCheckerTest {
     }
 
     @Test fun debugUnsignedAndTestBuildsAreNotKeyboardsToInstall() {
-        val names = listOf("Zwielicht-Keyboard-LightCircle-26.12.10-lc.1-debug.apk", "app-release-unsigned.apk", "app-debug-androidTest.apk")
-        assertNull(UpdateChecker { list(fork("26.12.10-lc.1", assets = names)) }.latest())
-        val r = UpdateChecker { list(fork("26.12.10-lc.1", assets = names + listOf("other.apk", "Zwielicht-Keyboard-LightCircle-26.12.10-lc.1-release.apk"))) }.latest()!!
-        assertEquals("the Zwielicht release build wins", "Zwielicht-Keyboard-LightCircle-26.12.10-lc.1-release.apk", r.apkName)
-        assertEquals("an apk of another name is still taken when it is the only one", "x.apk", UpdateChecker { list(fork("26.12.10-lc.1", assets = listOf("x.apk"))) }.latest()!!.apkName)
-        assertEquals("the inherited naming still works", "MetroWinKeyboard-26.2S.apk", UpdateChecker { release() }.latest()!!.apkName)
+        val names = listOf("Zwielicht-Keyboard-26.12S-debug.apk", "app-release-unsigned.apk", "app-debug-androidTest.apk")
+        assertNull(UpdateChecker { list(fork("26.12S", assets = names)) }.latest())
+        val oldZwielicht = "Zwielicht-Keyboard-LightCircle-26.12.10-lc.1-release.apk"
+        val newZwielicht = "Zwielicht-Keyboard-26.12S.apk"
+        val r = UpdateChecker { list(fork("26.12S", assets = names + listOf("other.apk", oldZwielicht, newZwielicht))) }.latest()!!
+        assertEquals("the exact current filename wins", newZwielicht, r.apkName)
+        assertEquals("an apk of another name is still taken when it is the only one", "x.apk", UpdateChecker { list(fork("26.12S", assets = listOf("x.apk"))) }.latest()!!.apkName)
+        assertEquals("the inherited upstream naming still works", "MetroWinKeyboard-26.2S.apk", UpdateChecker { release() }.latest()!!.apkName)
     }
 
     @Test fun theZwielichtAssetNameOutranksLegacyMetroWinAssets() {

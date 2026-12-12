@@ -1,5 +1,5 @@
 name: Release
-# Push a tag like v26.12.10-lc.1 to build and publish the APK. Needs the repository secrets
+# Push a tag like v26.12S (or v26.12.2S for later releases that month) to build and publish the APK. Needs the repository secrets
 # KEYSTORE_BASE64 (the keystore file in base64), KEYSTORE_PASSWORD, KEY_ALIAS and KEY_PASSWORD.
 on:
   push:
@@ -11,6 +11,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # The Gradle versioner reads release tags from the complete history.
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -24,10 +26,13 @@ jobs:
       - run: ./gradlew testDebugUnitTest assembleRelease
       - name: Name and checksum
         run: |
-          # The build names the file itself (Zwielicht-Keyboard-LightCircle-<version>-release.apk) and takes the version from the tag
-          # of the commit, so the file name, the version inside it and the tag agree. The in-app updater accepts this name.
+          # The AGP variant configuration emits exactly Zwielicht-Keyboard-<version>.apk for release builds.
+          # Derive the expected filename from the tag so the uploaded asset and embedded version always agree.
+          VERSION="${GITHUB_REF_NAME#v}"
+          APK="app/build/outputs/apk/release/Zwielicht-Keyboard-${VERSION}.apk"
+          test -f "$APK"
           mkdir out
-          cp app/build/outputs/apk/release/*-release.apk out/
+          cp "$APK" out/
           test "$(ls out/*.apk | wc -l)" = 1
           (cd out && sha256sum *.apk > SHA256SUMS)
       - uses: softprops/action-gh-release@v2

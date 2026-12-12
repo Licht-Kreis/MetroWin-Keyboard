@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Release versions:** stable releases now follow the upstream calendar format (`YY.MS`, then `YY.M.2S`, `YY.M.3S`, and so on). The version and Android versionCode are generated automatically from release tags. Release APKs are named `Zwielicht-Keyboard-<version>.apk`.
 - **Zwielicht Keyboard:** the app and repository are rebranded. The Android application ID is `com.zwielicht.keyboard`; the existing Kotlin namespace `com.metrowin.keyboard` and source paths are intentionally retained to avoid a package-wide migration.
 - **Updates:** the in-app updater now checks `Licht-Kreis/Zwielicht-Keyboard` and prefers `Zwielicht-Keyboard` release assets, while still recognising older MetroWin-named APKs from releases published before the rename.
 - **Backups:** newly created files use the Zwielicht name. The existing backup format identifier is retained so backups from earlier builds remain restorable.

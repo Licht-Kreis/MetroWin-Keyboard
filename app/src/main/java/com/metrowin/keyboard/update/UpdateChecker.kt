@@ -56,11 +56,55 @@ data class Release(
     }
 }
 
-/** Version names like "26.1S" or "v26.7.2S": the numbers in order, compared one by one. */
+/** Stable monthly versions (YY.M[.N]S) and legacy LightCircle versions, ordered across the transition. */
 object Versions {
+    private data class ReleaseKey(
+        val year: Int,
+        val month: Int,
+        /** Stable monthly releases sort after legacy LightCircle releases in the same month. */
+        val channel: Int,
+        val sequenceOrDay: Int,
+        val legacySequence: Int,
+    )
+
+    private val stable = Regex("""^v?(\d{2})\.(1[0-2]|[1-9])(?:\.(\d+))?S$""")
+    private val legacyLightCircle = Regex("""^v?(\d{2})\.(\d{2})\.(\d{2})-lc\.(\d+)$""")
+
     fun parts(v: String): List<Int> = Regex("\\d+").findAll(v).map { it.value.toIntOrNull() ?: 0 }.toList()
 
+    private fun releaseKey(version: String): ReleaseKey? {
+        stable.matchEntire(version.trim())?.let { m ->
+            val sequence = m.groupValues[3].ifBlank { "1" }.toIntOrNull() ?: return null
+            if (sequence !in 1..99_999) return null
+            val month = m.groupValues[2].toIntOrNull() ?: return null
+            return ReleaseKey(m.groupValues[1].toInt(), month, 1, sequence, 0)
+        }
+        legacyLightCircle.matchEntire(version.trim())?.let { m ->
+            val day = m.groupValues[3].toIntOrNull() ?: return null
+            val sequence = m.groupValues[4].toIntOrNull() ?: return null
+            val month = m.groupValues[2].toIntOrNull() ?: return null
+            if (month !in 1..12 || day !in 1..31 || sequence < 1) return null
+            return ReleaseKey(m.groupValues[1].toInt(), month, 0, day, sequence)
+        }
+        return null
+    }
+
     fun compare(a: String, b: String): Int {
+        val releaseA = releaseKey(a)
+        val releaseB = releaseKey(b)
+        if (releaseA != null && releaseB != null) {
+            return compareValuesBy(
+                releaseA,
+                releaseB,
+                ReleaseKey::year,
+                ReleaseKey::month,
+                ReleaseKey::channel,
+                ReleaseKey::sequenceOrDay,
+                ReleaseKey::legacySequence,
+            )
+        }
+
+        // Preserve the numeric comparison for historical upstream formats and unknown numeric versions.
         val x = parts(a); val y = parts(b)
         for (i in 0 until maxOf(x.size, y.size)) {
             val c = (x.getOrElse(i) { 0 }).compareTo(y.getOrElse(i) { 0 })
@@ -197,19 +241,19 @@ class UpdateChecker(private val get: (String) -> String) {
     companion object {
         /**
          * How well a file name is a keyboard to install, or null when it is not one: any .apk but a debug, unsigned or test build.
-         * Zwielicht names are preferred; MetroWin names remain recognised for releases published before the repository was renamed.
-         * Release builds are preferred when a release has several assets.
+         * The exact Zwielicht release name wins; previous Zwielicht/MetroWin names remain recognised for older releases.
          */
         fun apkScore(name: String): Int? {
             val n = name.lowercase()
             if (!n.endsWith(".apk")) return null
             if (n.contains("debug") || n.contains("unsigned") || n.contains("androidtest")) return null
-            val productScore = when {
-                n.startsWith("zwielicht") -> 4
-                n.startsWith("metrowin") -> 2
+            return when {
+                n.startsWith("zwielicht-keyboard-") && !n.contains("lightcircle") && !n.contains("-release") -> 10
+                n.startsWith("zwielicht-keyboard-") -> 8
+                n.startsWith("zwielicht") -> 6
+                n.startsWith("metrowin") -> 4
                 else -> 0
             }
-            return productScore + (if (n.contains("release")) 2 else 0)
         }
 
         /** The checksum of [file] in a SHA256SUMS text ("hash  name" lines), or null. */
