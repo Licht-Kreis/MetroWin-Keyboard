@@ -505,7 +505,7 @@ class ImeTest {
         type("ciaoo come stai "); idle()
         val s = spaceStats()!!
         assertEquals("the corrected word counts as it was written", 3, s.words)
-        assertEquals(4 + 4 + 5, s.letters)
+        assertEquals("the original spelling counts even after autocorrection", 5 + 4 + 4, s.letters)
         assertNotNull("speed is told once there is enough to tell", s.wpm)
     }
 

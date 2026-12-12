@@ -110,13 +110,18 @@ object StickGeometry {
     /**
      * The place of the stick for the page [rows], at the left or the right: on the line between the last row of keys and the one above,
      * in the middle of the gap between the first two keys of both rows (the last two, on the right). Null for a page that has no such
-     * corner: no bottom row with a space bar, or fewer than three rows (the pad of a number field).
+     * corner: no full-width text-keyboard space bar, or fewer than three rows (such as a number or phone pad).
      */
     fun anchor(rows: List<List<Key>>, right: Boolean): Pair<Float, Float>? {
         if (rows.size < 3) return null
         val bottom = rows.last()
         val above = rows[rows.size - 2]
-        if (bottom.none { it.type == KeyType.SPACE } || bottom.size < 3 || above.size < 3) return null
+        val spaceWeight = bottom
+            .filter { it.type == KeyType.SPACE }
+            .sumOf { it.weight.toDouble() }
+        // Number/phone pads have a narrow, weight-1 space key. A text keyboard has a
+        // substantially wider space bar; summing also handles split space-bar halves.
+        if (spaceWeight < 2.0 || bottom.size < 3 || above.size < 3) return null
         fun gapX(row: List<Key>): Float =
             if (right) (row[row.size - 2].right + row[row.size - 1].left) / 2f else (row[0].right + row[1].left) / 2f
         val x = (gapX(above) + gapX(bottom)) / 2f

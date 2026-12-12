@@ -4,6 +4,7 @@ import android.app.Activity
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import com.metrowin.keyboard.ui.Slot
 import com.metrowin.keyboard.ui.SuggestionBar
@@ -22,7 +23,7 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SuggestionBarTest {
-    private val width = 1080
+    private var width = 0
     private lateinit var bar: SuggestionBar
     private val tools = mutableListOf<Tool>()
     private val picked = mutableListOf<Slot>()
@@ -30,9 +31,25 @@ class SuggestionBarTest {
     @Before fun setUp() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         bar = SuggestionBar(activity)
-        activity.setContentView(FrameLayout(activity).apply { addView(bar) })
-        bar.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
-        bar.layout(0, 0, width, bar.measuredHeight)
+        // Use the actual Robolectric display width. A hard-coded 1080 px test width is
+        // not guaranteed to match the Activity's window: the decor can remeasure the
+        // child to the smaller display width after setContentView(). Touches near the
+        // hard-coded right edge would then fall outside the view, and swipes would begin
+        // on the quick button instead of the suggestion strip.
+        val metrics = activity.resources.displayMetrics
+        val displayWidth = metrics.widthPixels.coerceAtLeast(1)
+        val displayHeight = metrics.heightPixels.coerceAtLeast(1)
+        val root = FrameLayout(activity).apply {
+            addView(bar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        activity.setContentView(root)
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(displayWidth, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(displayHeight, View.MeasureSpec.EXACTLY),
+        )
+        root.layout(0, 0, displayWidth, displayHeight)
+        width = bar.width
+        assertTrue("SuggestionBar must have a usable measured width; actual=$width", width > bar.height * 2.2f)
         bar.listener = object : SuggestionBar.Listener {
             override fun onSlot(slot: Slot) { picked += slot }
             override fun onTool(tool: Tool) { tools += tool }
@@ -42,8 +59,14 @@ class SuggestionBarTest {
 
     private fun idle() = ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
 
-    private fun send(action: Int, x: Float, down: Long): Boolean =
-        bar.dispatchTouchEvent(MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, 20f, 0))
+    private fun send(action: Int, x: Float, down: Long): Boolean {
+        val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, 20f, 0)
+        return try {
+            bar.dispatchTouchEvent(event)
+        } finally {
+            event.recycle()
+        }
+    }
 
     private fun tap(x: Float) { val t = SystemClock.uptimeMillis(); send(MotionEvent.ACTION_DOWN, x, t); send(MotionEvent.ACTION_UP, x, t); idle() }
 
@@ -58,6 +81,18 @@ class SuggestionBarTest {
 
     private val farRight get() = width - 5f
     private val farLeft get() = 5f
+
+    // The default bar has one menu button on the left and one quick button on the
+    // right. Keep all gesture coordinates inside the actual middle strip, regardless
+    // of the Robolectric device width.
+    private val buttonWidth get() = bar.height * 1.1f
+    private val stripLeft get() = buttonWidth
+    private val stripWidth get() = width - 2f * buttonWidth
+    // Use nearly the whole middle strip. The first MOVE only crosses touch slop and
+    // establishes the drag origin; actual scrolling starts with the following MOVE.
+    // A 95%-to-5% gesture leaves enough travel even on Robolectric's narrow default display.
+    private val stripSwipeRight get() = stripLeft + stripWidth * 0.95f
+    private val stripSwipeLeft get() = stripLeft + stripWidth * 0.05f
 
     @Test fun theQuickButtonIsAtTheRightAndCanBeLeftOut() {
         tap(farRight)
@@ -85,10 +120,15 @@ class SuggestionBarTest {
         tap(farLeft)
         assertEquals(listOf(Tool.MIC), tools)
         // The three dots are next to it, and the toolbox does not offer the microphone twice.
-        val bw = bar.measuredHeight * 1.1f
+        val bw = buttonWidth
         tap(bw + 5f)
-        tap(bw * 2f + 10f)
-        assertEquals(Tool.TRANSLATE, tools.last())
+        // The toolbox occupies the middle strip. Tap the centre of its first cell
+        // instead of relying on a fixed pixel offset that changes with window width.
+        val toolCount = Tool.entries.size - 2 // quick clipboard and the permanent microphone are omitted
+        val toolsLeft = bw * 2f
+        val toolsWidth = width - toolsLeft - bw
+        tap(toolsLeft + toolsWidth / (toolCount * 2f))
+        assertEquals(listOf(Tool.MIC, Tool.TRANSLATE), tools)
     }
 
     private fun more() = (1..7).map { Slot("p$it") }
@@ -103,33 +143,34 @@ class SuggestionBarTest {
 
     @Test fun theFingerSlidesTheStripAndTheButtonsAtTheEndsStay() {
         bar.setSlots(listOf(Slot("a"), Slot("b", best = true), Slot("c")), more())
-        swipe(900f, 300f)
+        swipe(stripSwipeRight, stripSwipeLeft)
         assertTrue("moved on to the right words: ${bar.stripPositionForTest()}", bar.stripPositionForTest() > 50f)
         tap(farRight)
         assertEquals(Tool.CLIPBOARD, tools.last())
-        swipe(300f, 900f)
+        swipe(stripSwipeLeft, stripSwipeRight)
         assertTrue("and back: ${bar.stripPositionForTest()}", bar.stripPositionForTest() < 50f)
     }
 
     @Test fun theStripGoesOnlyAsFarAsItsWords() {
         bar.setSlots(listOf(Slot("a"), Slot("b", best = true), Slot("c")), more())
-        repeat(8) { swipe(1000f, 200f) }
+        repeat(8) { swipe(stripSwipeRight, stripSwipeLeft) }
         idle()
         // The last word on the right is at the right edge, no further.
-        val middle = width - 2 * bar.measuredHeight * 1.1f
+        val middle = stripWidth
         assertTrue("position ${bar.stripPositionForTest()}", bar.stripPositionForTest() <= middle * 1.1f)
         assertTrue(bar.stripPositionForTest() > 0f)
     }
 
     @Test fun aTinySlideIsATapAndDoesNotMoveTheStrip() {
         bar.setSlots(listOf(Slot("a"), Slot("b", best = true), Slot("c")), more())
-        swipe(500f, 496f)
+        val centre = stripLeft + stripWidth / 2f
+        swipe(centre, centre - 4f)
         assertEquals(0f, bar.stripPositionForTest(), 0.001f)
     }
 
     @Test fun newSuggestionsBringTheStripBackToRest() {
         bar.setSlots(listOf(Slot("a"), Slot("b", best = true), Slot("c")), more())
-        swipe(900f, 300f)
+        swipe(stripSwipeRight, stripSwipeLeft)
         assertTrue(bar.stripPositionForTest() > 50f)
         bar.setSlots(listOf(Slot("x"), Slot("y", best = true), Slot("z")), more())
         idle()
@@ -137,7 +178,7 @@ class SuggestionBarTest {
     }
 
     @Test fun withoutMoreThereIsNothingToSlide() {
-        swipe(900f, 300f)
+        swipe(stripSwipeRight, stripSwipeLeft)
         assertEquals(0f, bar.stripPositionForTest(), 0.001f)
         assertFalse(bar.stripScrollsForTest())
     }
@@ -146,7 +187,7 @@ class SuggestionBarTest {
         bar.setSlots(listOf(Slot("uno", best = true), Slot("due"), Slot("tre")), more(), ranked = true)
         assertEquals(listOf("uno", "due", "tre", "p1", "p2", "p3", "p4", "p5", "p6", "p7"), bar.stripForTest().map { it?.text })
         // Its first word is where the strip begins: a touch at the left edge of the middle takes it.
-        tap(bar.measuredHeight * 1.1f + 10f)
+        tap(buttonWidth + 10f)
         assertEquals("uno", picked.last().text)
     }
 
@@ -156,10 +197,11 @@ class SuggestionBarTest {
         bar.setSlots(listOf(Slot("a"), Slot("b", best = true), Slot("c")), more())
         // Drag the strip away from the bold word and back to it, in small steps.
         val t = SystemClock.uptimeMillis()
-        send(MotionEvent.ACTION_DOWN, 900f, t)
-        var x = 900f
-        while (x > 400f) { x -= 20f; send(MotionEvent.ACTION_MOVE, x, t) }
-        while (x < 900f) { x += 20f; send(MotionEvent.ACTION_MOVE, x, t) }
+        send(MotionEvent.ACTION_DOWN, stripSwipeRight, t)
+        var x = stripSwipeRight
+        val step = (stripSwipeRight - stripSwipeLeft) / 25f
+        while (x > stripSwipeLeft) { x = maxOf(stripSwipeLeft, x - step); send(MotionEvent.ACTION_MOVE, x, t) }
+        while (x < stripSwipeRight) { x = minOf(stripSwipeRight, x + step); send(MotionEvent.ACTION_MOVE, x, t) }
         assertTrue("strong tick on the way back: $pulses", pulses.any { it.first > 0.7f })
         assertTrue("light ticks: $pulses", pulses.any { it.first < 0.3f })
         send(MotionEvent.ACTION_UP, x, t)

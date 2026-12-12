@@ -526,11 +526,20 @@ class KeyboardView(context: Context) : View(context) {
             val top = gap + r * (rowH + gap)
             val total = row.sumOf { it.weight.toDouble() }.toFloat()
             val left = ArrayList<Key>(); val right = ArrayList<Key>()
+            // A split space bar is a semantic pair, not two ordinary weighted keys. With
+            // both the emoji and language keys present, the left half's weighted centre
+            // can fall just to the right of the row midpoint; a generic midpoint split
+            // would then put BOTH space halves on the right. Keep the unlabelled half
+            // under the left thumb and SPACE_RIGHT_HALF under the right thumb.
+            val hasSplitSpacePair = row.any { it.type == KeyType.SPACE && it.label == SPACE_RIGHT_HALF } &&
+                row.count { it.type == KeyType.SPACE } == 2
             var before = 0f
             for (k in row) {
                 val centre = before + k.weight / 2f
                 before += k.weight
-                if (centre <= total / 2f + 0.001f) left += k else right += k
+                if (hasSplitSpacePair && k.type == KeyType.SPACE) {
+                    if (k.label == SPACE_RIGHT_HALF) right += k else left += k
+                } else if (centre <= total / 2f + 0.001f) left += k else right += k
             }
             val wl = left.sumOf { it.weight.toDouble() }.toFloat(); val wr = right.sumOf { it.weight.toDouble() }.toFloat()
             val fitLeft = if (wl > 0f) (half - gap * (left.size + 1)) / wl else Float.MAX_VALUE

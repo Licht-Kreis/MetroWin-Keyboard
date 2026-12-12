@@ -1019,7 +1019,7 @@ open class MetroWinIME : InputMethodService(), KeyboardListener, SuggestionBar.L
         liveLabelWord(typed, final, expanded)
         composing.setLength(0)
         ic?.commitText(final, 1)
-        meterWritten(final)
+        meterWritten(if (expanded) final else typed)
         lastCorrection = if (final != typed) Correction(typed, final, delimiter) else null
         if (!expanded) { learn(final); if (learningOn) proper.note(typed, mid) }
         if (!privateNow()) { app.stats.word(); if (final != typed && !expanded) app.stats.corrected() }

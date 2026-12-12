@@ -8,6 +8,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.metrowin.keyboard.layout.KeyType
 import com.metrowin.keyboard.layout.KeyboardBuilder
 import com.metrowin.keyboard.layout.KeyboardPage
+import com.metrowin.keyboard.theme.KeyboardTheme
 import com.metrowin.keyboard.ui.KeyboardView
 import com.metrowin.keyboard.ui.SpaceLanguage
 import com.metrowin.keyboard.ui.SpaceStats
@@ -26,6 +27,7 @@ class SpaceInfoTest {
         val app = ApplicationProvider.getApplicationContext<KeyboardApp>()
         val activity = Robolectric.buildActivity(androidx.appcompat.app.AppCompatActivity::class.java).setup().get()
         val view = KeyboardView(activity)
+        view.setColors(KeyboardTheme.resolve(app, app.prefs, false, null))
         activity.setContentView(view, android.view.ViewGroup.LayoutParams(1080, android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
         val page = KeyboardBuilder.letters(app.layouts.get("en")!!, false, true, false, split = split)
         view.setPage(page)

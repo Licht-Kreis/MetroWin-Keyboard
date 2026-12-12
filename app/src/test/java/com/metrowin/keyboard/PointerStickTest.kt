@@ -13,17 +13,30 @@ import com.metrowin.keyboard.ui.KeyboardListener
 import com.metrowin.keyboard.ui.KeyboardView
 import com.metrowin.keyboard.ui.StickGeometry
 import org.junit.Assert.*
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.annotation.LooperMode
+import org.robolectric.shadows.ShadowChoreographer
+import java.time.Duration
 import java.util.concurrent.TimeUnit
 
 /** The precision pointing stick on the keyboard: it takes the touch from the keys around it, moves the cursor both ways, and replaces the space bar for it. */
 @RunWith(RobolectricTestRunner::class)
+@LooperMode(LooperMode.Mode.PAUSED)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PointerStickTest {
+    @Before
+    fun configureChoreographer() {
+        // Keep Choreographer from advancing the clock on every self-posted frame.
+        // The pause() helper below advances time in explicit frame-sized increments.
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        ShadowChoreographer.setPaused(true)
+    }
+
     private class Spy : KeyboardListener {
         val texts = ArrayList<String>(); val functions = ArrayList<KeyType>()
         var dx = 0; var dy = 0; var engaged = ArrayList<Boolean>(); var pulses = 0; var maxPulse = 0f; var spaceSteps = 0
@@ -58,7 +71,16 @@ class PointerStickTest {
         v.dispatchTouchEvent(MotionEvent.obtain(t, t, action, x, y, 0))
     }
 
-    private fun pause(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(ms, TimeUnit.MILLISECONDS)
+    /** Advance virtual time one frame at a time so a self-rescheduling animation stays bounded. */
+    private fun pause(ms: Long) {
+        val mainLooper = shadowOf(Looper.getMainLooper())
+        var remaining = ms
+        while (remaining > 0L) {
+            val frameStep = minOf(16L, remaining)
+            mainLooper.idleFor(frameStep, TimeUnit.MILLISECONDS)
+            remaining -= frameStep
+        }
+    }
 
     private fun anchor(page: KeyboardPage, right: Boolean = false) = StickGeometry.anchor(page.rows, right)!!
 
