@@ -1,41 +1,230 @@
+
 name: Release
-# Push a tag like v26.12S (or v26.12.2S for later releases that month) to build and publish the APK. Needs the repository secrets
-# KEYSTORE_BASE64 (the keystore file in base64), KEYSTORE_PASSWORD, KEY_ALIAS and KEY_PASSWORD.
+
+# Trigger a release by pushing a stable version tag:
+# v26.12S, v26.12.2S, etc.
+
 on:
   push:
-    tags: ['v*']
+    tags:
+      - 'v*'
+
+# Default permissions are read-only.
 permissions:
-  contents: write
+  contents: read
+
+# Prevent overlapping release runs for the same tag.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   release:
+    name: Build and publish release
     runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    # Release publishing requires write access.
+    permissions:
+      contents: write
+
     steps:
-      - uses: actions/checkout@v4
+      # --------------------------------------------------
+      # 1. CHECKOUT
+      # --------------------------------------------------
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0 # The Gradle versioner reads release tags from the complete history.
-      - uses: actions/setup-java@v4
+          fetch-depth: 0
+          persist-credentials: false
+
+      # --------------------------------------------------
+      # 2. JAVA AND GRADLE
+      # --------------------------------------------------
+
+      - name: Set up Java 17
+        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
         with:
           distribution: temurin
-          java-version: 17
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Keystore
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      # --------------------------------------------------
+      # 3. VALIDATE RELEASE VERSION
+      # --------------------------------------------------
+
+      - name: Validate release tag
+        shell: bash
         run: |
-          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > release.jks
-          printf 'storeFile=release.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
-            "${{ secrets.KEYSTORE_PASSWORD }}" "${{ secrets.KEY_ALIAS }}" "${{ secrets.KEY_PASSWORD }}" > keystore.properties
-      - run: ./gradlew testDebugUnitTest assembleRelease
-      - name: Name and checksum
+          set -euo pipefail
+
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+
+          if [[ "$TAG_VERSION" == "$GITHUB_REF_NAME" ]]; then
+            echo "::error::Release tags must begin with v."
+            exit 1
+          fi
+
+          GENERATED_VERSION="$(./gradlew -q printReleaseVersion)"
+
+          echo "Git tag version: $TAG_VERSION"
+          echo "Gradle version:  $GENERATED_VERSION"
+
+          if [[ "$GENERATED_VERSION" != "$TAG_VERSION" ]]; then
+            echo "::error::Git tag and Gradle-generated version do not match."
+            exit 1
+          fi
+
+      # --------------------------------------------------
+      # 4. PREPARE SIGNING KEYSTORE
+      # --------------------------------------------------
+
+      - name: Prepare signing keystore
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+
         run: |
-          # The AGP variant configuration emits exactly Zwielicht-Keyboard-<version>.apk for release builds.
-          # Derive the expected filename from the tag so the uploaded asset and embedded version always agree.
+          set -euo pipefail
+
+          # Fail immediately if any required secret is missing.
+          : "${KEYSTORE_BASE64:?Missing KEYSTORE_BASE64}"
+          : "${KEYSTORE_PASSWORD:?Missing KEYSTORE_PASSWORD}"
+          : "${KEY_ALIAS:?Missing KEY_ALIAS}"
+          : "${KEY_PASSWORD:?Missing KEY_PASSWORD}"
+
+          # Restrict permissions on generated signing files.
+          umask 077
+
+          # Decode the private keystore.
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > release.jks
+
+          test -s release.jks
+
+          # Generate a Java-compatible properties file.
+          # Escape special characters so passwords and aliases
+          # are preserved exactly as supplied.
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          def escape_property(value: str) -> str:
+              result = []
+
+              for char in value:
+                  code = ord(char)
+
+                  if char == "\\":
+                      result.append("\\\\")
+                  elif char == "\t":
+                      result.append("\\t")
+                  elif char == "\n":
+                      result.append("\\n")
+                  elif char == "\r":
+                      result.append("\\r")
+                  elif char == "\f":
+                      result.append("\\f")
+                  elif char in " =:#!":
+                      result.append("\\" + char)
+                  elif code < 0x20 or code > 0x7E:
+                      if code <= 0xFFFF:
+                          result.append(f"\\u{code:04x}")
+                      else:
+                          code -= 0x10000
+                          high = 0xD800 + (code >> 10)
+                          low = 0xDC00 + (code & 0x3FF)
+                          result.append(f"\\u{high:04x}\\u{low:04x}")
+                  else:
+                      result.append(char)
+
+              return "".join(result)
+
+          properties = [
+              "storeFile=release.jks",
+              f"storePassword={escape_property(os.environ['KEYSTORE_PASSWORD'])}",
+              f"keyAlias={escape_property(os.environ['KEY_ALIAS'])}",
+              f"keyPassword={escape_property(os.environ['KEY_PASSWORD'])}",
+          ]
+
+          Path("keystore.properties").write_text(
+              "\n".join(properties) + "\n",
+              encoding="ascii"
+          )
+          PY
+
+          chmod 600 release.jks keystore.properties
+
+          test -s keystore.properties
+
+      # --------------------------------------------------
+      # 5. BUILD AND TEST
+      # --------------------------------------------------
+
+      - name: Run unit tests and build release APK
+        run: ./gradlew testDebugUnitTest assembleRelease
+
+      # --------------------------------------------------
+      # 6. REMOVE SIGNING MATERIAL
+      # --------------------------------------------------
+
+      - name: Remove temporary signing files
+        if: always()
+        shell: bash
+        run: |
+          rm -f -- release.jks keystore.properties
+
+      # --------------------------------------------------
+      # 7. NAME APK AND GENERATE CHECKSUMS
+      # --------------------------------------------------
+
+      - name: Package release APK
+        shell: bash
+        run: |
+          set -euo pipefail
+
           VERSION="${GITHUB_REF_NAME#v}"
-          APK="app/build/outputs/apk/release/Zwielicht-Keyboard-${VERSION}.apk"
-          test -f "$APK"
-          mkdir out
-          cp "$APK" out/
-          test "$(ls out/*.apk | wc -l)" = 1
-          (cd out && sha256sum *.apk > SHA256SUMS)
-      - uses: softprops/action-gh-release@v2
+          APK_NAME="Zwielicht-Keyboard-${VERSION}.apk"
+          APK_PATH="app/build/outputs/apk/release/${APK_NAME}"
+
+          # Confirm the expected APK exists.
+          if [[ ! -f "$APK_PATH" ]]; then
+            echo "::error::Expected APK not found: $APK_PATH"
+            exit 1
+          fi
+
+          # Ensure signing material was removed.
+          test ! -e release.jks
+          test ! -e keystore.properties
+
+          mkdir -p out
+
+          cp -- "$APK_PATH" "out/${APK_NAME}"
+
+          # Generate SHA-256 checksum.
+          (
+            cd out
+            sha256sum "$APK_NAME" > SHA256SUMS
+          )
+
+          echo "Release APK: $APK_NAME"
+          echo "SHA-256 checksum generated."
+
+      # --------------------------------------------------
+      # 8. PUBLISH GITHUB RELEASE
+      # --------------------------------------------------
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
-          files: out/*
+          tag_name: ${{ github.ref_name }}
+          files: |
+            out/*.apk
+            out/SHA256SUMS
+          fail_on_unmatched_files: true
           generate_release_notes: true
