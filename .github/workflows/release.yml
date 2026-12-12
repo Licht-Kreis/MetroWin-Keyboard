@@ -1,3 +1,5 @@
+env:
+  RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
 
 name: Release
 
@@ -8,6 +10,13 @@ on:
   push:
     tags:
       - 'v*'
+
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Existing release tag to build, e.g. v26.12.2S'
+        required: true
+        type: string
 
 # Default permissions are read-only.
 permissions:
@@ -36,6 +45,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.release_tag || github.ref }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -61,9 +71,9 @@ jobs:
         run: |
           set -euo pipefail
 
-          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          TAG_VERSION="${RELEASE_TAG#v}"
 
-          if [[ "$TAG_VERSION" == "$GITHUB_REF_NAME" ]]; then
+          if [[ "$TAG_VERSION" == "$RELEASE_TAG" ]]; then
             echo "::error::Release tags must begin with v."
             exit 1
           fi
@@ -188,7 +198,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          VERSION="${GITHUB_REF_NAME#v}"
+          VERSION="${RELEASE_TAG#v}"
           APK_NAME="Zwielicht-Keyboard-${VERSION}.apk"
           APK_PATH="app/build/outputs/apk/release/${APK_NAME}"
 
@@ -222,7 +232,7 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
-          tag_name: ${{ github.ref_name }}
+          tag_name: ${{ inputs.release_tag || github.ref_name }}
           files: |
             out/*.apk
             out/SHA256SUMS
